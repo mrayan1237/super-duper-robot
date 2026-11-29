@@ -1,21 +1,29 @@
-# Spatial Spiking Neural Network
+# Offline Neuro-Symbolic STEM Discovery Agent
 
-A self-contained Python simulation of a spatial spiking neural network. Neurons
-occupy unique positions in a 3D box, transmit spikes through weighted directed
-synapses, and grow or prune pathways based on recent co-firing.
+An offline STEM assistant built on the existing spatial spiking neural network.
+It ingests local notes and books, tracks concepts, axioms, and theorems in a 3D
+graph, answers algebra questions with SymPy verification, asks about knowledge
+gaps, and invents and proves algebraic identities without external AI APIs.
+The local reasoner also verifies propositional derivations and performs exact
+symbolic calculus operations.
 
-## Run
+## Setup and CLI
 
 ```bash
 python -m pip install -r requirements.txt
-python train.py
+python agent.py ingest
+python agent.py ask "solve x^2 = 4"
+python agent.py curious
+python agent.py invent 1
+python agent.py export
 ```
 
-The first run creates a new network. Later runs resume it from
-`brain_snapshots/brain_state.json`. Each run updates that JSON state and exports
-neurons and active synapses as `brain_snapshots/brain_state.obj`, which can be
-opened in Blender or another Wavefront OBJ viewer.
+Put `.txt`, `.md`, or `.pdf` books in `books/`; `books/sample_stem.md` is a
+starter example. Ingestion extracts STEM vocabulary, definitions, formulas,
+and theorem dependencies. Re-running ingestion skips unchanged files.
 
-The GitHub Actions workflow runs the same training script daily and can also be
-started manually from the Actions tab. It commits updated snapshots when the
-network state changes.
+The brain resumes from `brain_snapshots/brain_state.json`, including snapshots
+written by the original version. Export writes the JSON state, solid Wavefront
+mesh `brain_snapshots/brain_state.obj`, and theorem log
+`brain_snapshots/discovered_theorems.md`. The daily GitHub Actions workflow
+ingests local books, runs an invention cycle, and commits updated snapshots.

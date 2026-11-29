@@ -20,14 +20,18 @@ jobs:
           python-version: "3.x"
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
-      - name: Train brain and export pathways
-        run: python train.py
+      - name: Ingest local books
+        run: python agent.py ingest
+      - name: Discover and prove new theorems
+        run: python agent.py invent 1
+      - name: Export brain snapshots
+        run: python agent.py export
       - name: Commit updated brain snapshots
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add brain_snapshots/brain_state.json brain_snapshots/brain_state.obj
+          git add brain_snapshots/
           if ! git diff --cached --quiet; then
-            git commit -m "Update learned brain pathways"
+            git commit -m "Update neuro-symbolic brain discoveries"
             git push
           fi
