@@ -6,7 +6,7 @@ import itertools
 import json
 import random
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -15,6 +15,7 @@ import z3
 
 from brain_engine import SpatialBrain
 from export_3d import export_brain_to_obj
+from problem_parser import ProofSpec, _parse_expression, parse_to_spec
 
 
 @dataclass
@@ -58,12 +59,23 @@ class LemmaBank:
         return self.lemmas.get(statement)
 
     def add(self, statement: str, proof: dict[str, Any]) -> None:
-        self.lemmas[statement] = {
+        entry = {
             "statement": statement,
             "steps": proof.get("steps", []),
             "mode": proof.get("mode", "auto"),
             "verified": True,
         }
+        for field_name in (
+            "domain",
+            "postulates",
+            "proof_kind",
+            "depth",
+            "rewrite_path",
+            "symbols",
+        ):
+            if field_name in proof:
+                entry[field_name] = proof[field_name]
+        self.lemmas[statement] = entry
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"version": 1, "lemmas": list(self.lemmas.values())}
         temporary_path = self.path.with_suffix(self.path.suffix + ".tmp")
@@ -71,6 +83,16 @@ class LemmaBank:
             json.dump(payload, destination, indent=2)
             destination.write("\n")
         temporary_path.replace(self.path)
+
+    def get_theory_lemmas(self, domain: str) -> list[dict[str, Any]]:
+        """Return only verified lemmas explicitly certified for a theory domain."""
+        return [
+            dict(entry)
+            for entry in self.lemmas.values()
+            if entry.get("verified") is True
+            and entry.get("proof_kind") == "equational_rewrite"
+            and entry.get("domain") == domain
+        ]
 
 
 class CounterexampleHunter:
@@ -161,7 +183,11 @@ class CounterexampleHunter:
         return {"status": "undetermined"}
 
 
-def _sympy_to_z3(expression: sp.Expr, symbols: dict[sp.Symbol, Any]) -> Any:
+def _sympy_to_z3(
+    expression: sp.Expr,
+    symbols: dict[sp.Symbol, Any],
+    side_constraints: list[Any] | None = None,
+) -> Any:
     if expression in symbols:
         return symbols[expression]
     if expression.is_Integer:
@@ -175,39 +201,79 @@ def _sympy_to_z3(expression: sp.Expr, symbols: dict[sp.Symbol, Any]) -> Any:
     if isinstance(expression, sp.Symbol):
         return symbols.setdefault(expression, z3.Real(str(expression)))
     if isinstance(expression, sp.Add):
-        return sum((_sympy_to_z3(term, symbols) for term in expression.args), z3.RealVal(0))
+        return sum(
+            (_sympy_to_z3(term, symbols, side_constraints) for term in expression.args),
+            z3.IntVal(0),
+        )
     if isinstance(expression, sp.Mul):
-        result = z3.RealVal(1)
+        result = z3.IntVal(1)
         for factor in expression.args:
-            result *= _sympy_to_z3(factor, symbols)
+            result *= _sympy_to_z3(factor, symbols, side_constraints)
         return result
     if isinstance(expression, sp.Pow):
         base, exponent = expression.args
+        translated = _sympy_to_z3(base, symbols, side_constraints)
         if not exponent.is_Integer:
-            raise ValueError("Only integer powers can be sent to Z3.")
+            if exponent == sp.Rational(1, 2):
+                root_name = f"sqrt_aux_{abs(hash(sp.sstr(expression)))}"
+                root = z3.Real(root_name)
+                symbols[expression] = root
+                if side_constraints is not None:
+                    side_constraints.extend([root >= 0, root * root == translated])
+                return root
+            raise ValueError("Only integer powers and square roots can be sent to Z3.")
         power = int(exponent)
-        translated = _sympy_to_z3(base, symbols)
         if power >= 0:
             return translated**power
         return z3.RealVal(1) / (translated ** (-power))
+    if isinstance(expression, sp.Mod):
+        return (
+            _sympy_to_z3(expression.args[0], symbols, side_constraints)
+            % _sympy_to_z3(expression.args[1], symbols, side_constraints)
+        )
+    if isinstance(expression, sp.Abs):
+        value = _sympy_to_z3(expression.args[0], symbols, side_constraints)
+        return z3.If(value >= 0, value, -value)
+    if isinstance(expression, sp.Not):
+        return z3.Not(_sympy_to_z3(expression.args[0], symbols, side_constraints))
+    if isinstance(expression, sp.And):
+        return z3.And(*(_sympy_to_z3(item, symbols, side_constraints) for item in expression.args))
+    if isinstance(expression, sp.Or):
+        return z3.Or(*(_sympy_to_z3(item, symbols, side_constraints) for item in expression.args))
+    if isinstance(expression, sp.Implies):
+        return z3.Implies(
+            _sympy_to_z3(expression.args[0], symbols, side_constraints),
+            _sympy_to_z3(expression.args[1], symbols, side_constraints),
+        )
+    if isinstance(expression, sp.Equivalent):
+        return z3.Or(
+            z3.And(*(_sympy_to_z3(item, symbols, side_constraints) for item in expression.args)),
+            z3.And(*(z3.Not(_sympy_to_z3(item, symbols, side_constraints)) for item in expression.args)),
+        )
     raise ValueError(f"Unsupported Z3 expression: {expression}")
 
 
-def _relation_to_z3(relation: sp.Expr, symbols: dict[sp.Symbol, Any]) -> Any:
+def _relation_to_z3(
+    relation: sp.Expr,
+    symbols: dict[sp.Symbol, Any],
+    side_constraints: list[Any] | None = None,
+) -> Any:
     if relation in (sp.true, sp.false):
         return _sympy_to_z3(relation, symbols)
     if isinstance(relation, sp.Equality):
-        return _sympy_to_z3(relation.lhs, symbols) == _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) == _sympy_to_z3(relation.rhs, symbols, side_constraints)
     if isinstance(relation, sp.Unequality):
-        return _sympy_to_z3(relation.lhs, symbols) != _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) != _sympy_to_z3(relation.rhs, symbols, side_constraints)
     if isinstance(relation, sp.StrictGreaterThan):
-        return _sympy_to_z3(relation.lhs, symbols) > _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) > _sympy_to_z3(relation.rhs, symbols, side_constraints)
     if isinstance(relation, sp.GreaterThan):
-        return _sympy_to_z3(relation.lhs, symbols) >= _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) >= _sympy_to_z3(relation.rhs, symbols, side_constraints)
     if isinstance(relation, sp.StrictLessThan):
-        return _sympy_to_z3(relation.lhs, symbols) < _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) < _sympy_to_z3(relation.rhs, symbols, side_constraints)
     if isinstance(relation, sp.LessThan):
-        return _sympy_to_z3(relation.lhs, symbols) <= _sympy_to_z3(relation.rhs, symbols)
+        return _sympy_to_z3(relation.lhs, symbols, side_constraints) <= _sympy_to_z3(relation.rhs, symbols, side_constraints)
+    if getattr(relation, "is_Boolean", False):
+        return _sympy_to_z3(relation, symbols, side_constraints)
     raise ValueError(f"Unsupported Z3 relation: {relation}")
 
 
@@ -368,9 +434,11 @@ class ProofEngine:
         mode: str,
         result: bool,
         summary: str,
+        *,
+        register_theorem: bool = True,
     ) -> dict[str, Any]:
         self._proof_succeeded = result
-        if result:
+        if result and register_theorem:
             theorem_id = self.brain.add_knowledge_node(
                 f"Theorem: {statement}",
                 "Theorem",
@@ -405,6 +473,25 @@ class ProofEngine:
                 self.snapshot_dir.mkdir(parents=True, exist_ok=True)
                 self.brain.save_state(self.snapshot_dir / "brain_state.json")
                 export_brain_to_obj(self.brain, self.snapshot_dir / "brain_state.obj")
+        elif result:
+            result_data = {
+                "statement": statement,
+                "mode": mode,
+                "proven": True,
+                "steps": [
+                    self.proof_nodes[index]["state"] for index in self._valid_path
+                ],
+                "nodes_explored": self.nodes_explored,
+                "theorem_id": None,
+                "axioms": list(self._axiom_ids),
+                "lemmas": list(self._lemma_ids),
+                "scratchpad": {
+                    "expressions": list(self.scratchpad.expressions),
+                    "substitutions": list(self.scratchpad.substitutions),
+                    "assumptions": list(self.scratchpad.assumptions),
+                },
+                "reason": summary,
+            }
         else:
             result_data = {
                 "statement": statement,
@@ -427,12 +514,27 @@ class ProofEngine:
             }
         return result_data
 
-    def prove(self, statement: str | dict[str, Any], mode: str = "auto") -> dict[str, Any]:
+    def prove(
+        self,
+        statement: str | dict[str, Any] | ProofSpec,
+        mode: str = "auto",
+    ) -> dict[str, Any]:
         """Prove an equality, inequality, induction schema, or registered benchmark."""
+        if isinstance(statement, ProofSpec):
+            proof_spec = replace(statement, mode=mode) if mode in {"prove", "unsat", "sat"} and mode != "auto" else statement
+            return self._prove_proof_spec(proof_spec)
+        if isinstance(statement, str):
+            proof_spec = parse_to_spec(statement)
+            proof_spec = replace(proof_spec, mode=mode) if mode in {"prove", "unsat", "sat"} else proof_spec
+            return self._prove_proof_spec(proof_spec)
+
         spec = statement if isinstance(statement, dict) else {
             "kind": mode if mode != "auto" else "algebra",
             "statement": statement,
         }
+        if "domain" in spec and "goal" in spec:
+            proof_spec = ProofSpec.from_dict(spec)
+            return self._prove_proof_spec(proof_spec)
         kind = str(spec.get("kind", mode if mode != "auto" else "algebra")).lower()
         if not isinstance(statement, dict) and mode == "auto":
             relation = re.split(r"\s*(>=|<=|>|<)\s*", str(statement), maxsplit=1)
@@ -462,18 +564,6 @@ class ProofEngine:
         statement_text = str(spec.get("statement", statement))
         self._begin_attempt(statement_text)
 
-        lemma = self.lemma_bank.get(statement_text)
-        if lemma:
-            start = 0
-            self._lemma_ids.append(
-                self.brain.add_knowledge_node(
-                    f"Lemma: {statement_text}", "Theorem", confidence=1.0
-                )
-            )
-            qed = self._qed(start, "Reuse previously verified lemma.", lambda: lemma["verified"])
-            return self._finish(statement_text, kind, self.proof_nodes[qed]["status"] == "qed",
-                                "Reused a JSON-backed proven lemma.")
-
         if kind in {"odd_square", "parity"}:
             return self._prove_odd_square(spec, statement_text)
         if kind in {"induction_sum", "summation_induction"}:
@@ -492,6 +582,342 @@ class ProofEngine:
         if kind in {"contradiction", "proof_by_contradiction"}:
             return self._prove_contradiction(spec, statement_text)
         return self._prove_algebra(statement_text, kind)
+
+    @staticmethod
+    def _z3_variables(spec: ProofSpec) -> tuple[dict[str, Any], dict[sp.Symbol, Any]]:
+        typed: dict[str, Any] = {}
+        symbolic: dict[sp.Symbol, Any] = {}
+        for name, kind in spec.variables.items():
+            if kind == "Bool":
+                typed[name] = z3.Bool(name)
+            elif kind in {"Int", "PosInt"}:
+                typed[name] = z3.Int(name)
+            else:
+                typed[name] = z3.Real(name)
+            symbolic[sp.Symbol(name, boolean=kind == "Bool")] = typed[name]
+        return typed, symbolic
+
+    @staticmethod
+    def _z3_model(model: z3.ModelRef, variables: dict[str, Any]) -> dict[str, str]:
+        return {
+            name: str(model.eval(variable, model_completion=True))
+            for name, variable in variables.items()
+        }
+
+    def _prove_proof_spec(self, spec: ProofSpec) -> dict[str, Any]:
+        """Run typed Z3 refutation with SymPy normalization and a traceable proof tree."""
+        statement = spec.goal
+        self._begin_attempt(statement)
+        self.scratchpad.assumptions.extend(spec.assumptions)
+        if spec.domain == "induction" and re.search(r"\bSum\s*\(", spec.goal):
+            try:
+                induction_goal = _parse_expression(spec.goal, spec.variables)
+                if isinstance(induction_goal, sp.Equality):
+                    left_sum, right_side = induction_goal.lhs, induction_goal.rhs
+                    if isinstance(left_sum, sp.Sum):
+                        induction_variable = str(left_sum.limits[0][-1])
+                        declared_type = spec.variables.get(induction_variable, "Real")
+                        bounded_below = declared_type == "PosInt" or any(
+                            re.fullmatch(
+                                rf"\s*{re.escape(induction_variable)}\s*(?:>=\s*1|>\s*0)\s*",
+                                assumption,
+                            )
+                            for assumption in spec.assumptions
+                        )
+                        closed_form = sp.summation(*left_sum.args)
+                        if bounded_below and sp.simplify(closed_form - right_side) == 0:
+                            result = self._prove_sum_induction(
+                                {"variable": next(
+                                    (name for name, kind in spec.variables.items()
+                                     if kind in {"Int", "PosInt"}),
+                                    "n",
+                                )},
+                                statement,
+                            )
+                            result["proof_spec"] = spec.to_dict()
+                            result["tactics"] = [
+                                "induction_base_and_step",
+                                "sympy_algebraic_normalize",
+                            ]
+                            return result
+            except (TypeError, ValueError, sp.SympifyError):
+                pass
+        typed_variables, z3_symbols = self._z3_variables(spec)
+        known_symbols = {str(symbol) for symbol in z3_symbols}
+        try:
+            goal = _parse_expression(spec.goal, spec.variables)
+            assumptions = [
+                _parse_expression(assumption, spec.variables)
+                for assumption in spec.assumptions
+            ]
+        except ValueError as error:
+            self._new_node(f"Unsupported ProofSpec expression: {error}", "dead", 0)
+            return self._finish(statement, spec.mode, False, str(error))
+
+        for symbol in goal.free_symbols | set().union(
+            *(assumption.free_symbols for assumption in assumptions)
+        ):
+            if str(symbol) in known_symbols:
+                continue
+            if getattr(symbol, "is_Boolean", False):
+                variable = z3.Bool(str(symbol))
+            else:
+                variable = z3.Int(str(symbol)) if spec.domain in {"number_theory", "induction"} else z3.Real(str(symbol))
+            z3_symbols[symbol] = variable
+            typed_variables[str(symbol)] = variable
+        goal_for_start = json.dumps(spec.to_dict(), sort_keys=True)
+        self.proof_nodes[0]["state"] = goal_for_start
+
+        declarations = ", ".join(
+            f"{name}: {kind}" for name, kind in spec.variables.items()
+        ) or "no free variables"
+        declarations_node = self._record_transition(
+            0,
+            f"Typed variables: {declarations}.",
+            lambda: all(
+                (kind == "Bool" and z3.is_bool(typed_variables[name]))
+                or (kind in {"Int", "PosInt"} and z3.is_int(typed_variables[name]))
+                or (kind in {"Real", "PosReal"} and z3.is_arith(typed_variables[name])
+                    and not z3.is_int(typed_variables[name]))
+                for name, kind in spec.variables.items()
+            ),
+        )
+        if self.proof_nodes[declarations_node]["status"] != "valid":
+            return self._finish(statement, spec.mode, False, "Variable type construction failed.")
+
+        solver = z3.Solver()
+        solver.set(unsat_core=True)
+        solver.set(timeout=10000)
+        self._typed_assumptions(spec, typed_variables, solver)
+        side_constraints: list[Any] = []
+        assumption_parent = declarations_node
+        for index, assumption in enumerate(assumptions):
+            try:
+                translated = _relation_to_z3(assumption, z3_symbols, side_constraints)
+            except (ValueError, TypeError, z3.Z3Exception) as error:
+                dead = self._new_node(f"Unsupported assumption: {error}", "dead", assumption_parent)
+                return self._finish(statement, spec.mode, False, str(error))
+            tracked = z3.Bool(f"assumption_{index}")
+            solver.assert_and_track(translated, tracked)
+            assumption_parent = self._record_transition(
+                assumption_parent,
+                f"Assume {sp.sstr(assumption)} [{tracked}].",
+                lambda translated=translated: z3.is_bool(translated),
+            )
+        try:
+            z3_goal = _relation_to_z3(goal, z3_symbols, side_constraints)
+        except (ValueError, TypeError, z3.Z3Exception) as error:
+            self._new_node(f"Unsupported goal: {error}", "dead", assumption_parent)
+            return self._finish(statement, spec.mode, False, str(error))
+        solver.add(*side_constraints)
+
+        tactic_parent = assumption_parent
+        if spec.domain in {"algebra", "inequality", "number_theory"}:
+            normalized = sp.simplify(goal)
+            normalized_text = sp.sstr(normalized)
+            tactic_parent = self._record_transition(
+                tactic_parent,
+                f"sympy_algebraic_normalize: {normalized_text}.",
+                lambda: sp.simplify(goal) == normalized,
+            )
+            if isinstance(goal, (sp.GreaterThan, sp.StrictGreaterThan,
+                                 sp.LessThan, sp.StrictLessThan)):
+                gap = sp.factor(goal.lhs - goal.rhs)
+                expanded_gap = sp.expand(gap)
+                tactic_parent = self._record_transition(
+                    tactic_parent,
+                    f"sum_of_squares_decomposition candidate: factor(lhs-rhs) = {sp.sstr(gap)}.",
+                    lambda: sp.expand(gap) == expanded_gap
+                    and sp.simplify((goal.lhs - goal.rhs) - gap) == 0,
+                )
+
+        if spec.mode == "prove":
+            query = z3.Not(z3_goal)
+            solver.add(query)
+            query_description = "Refute the goal by checking assumptions AND Not(goal)."
+        else:
+            solver.add(z3_goal)
+            query = z3_goal
+            query_description = (
+                "Check assumptions AND goal for satisfiability."
+                if spec.mode == "sat"
+                else "Check assumptions AND goal for unsatisfiability."
+            )
+
+        self._record_transition(
+            tactic_parent,
+            f"z3_smt_refutation: {query_description}",
+            lambda: z3.is_bool(query),
+        )
+        outcome = solver.check()
+        unsat_core = [str(item) for item in solver.unsat_core()] if outcome == z3.unsat else []
+        model = self._z3_model(solver.model(), typed_variables) if outcome == z3.sat else {}
+
+        if spec.mode == "prove":
+            proven = outcome == z3.unsat
+            if outcome == z3.sat:
+                final = self._new_node(
+                    "Counterexample found: "
+                    + ", ".join(f"{key} = {value}" for key, value in model.items()),
+                    "dead",
+                    tactic_parent,
+                )
+                summary = "A satisfying model for the negated goal falsifies the statement."
+            elif outcome == z3.unsat:
+                final = self._qed(
+                    tactic_parent,
+                    "Z3 found assumptions AND Not(goal) unsatisfiable.",
+                    lambda: solver.check() == z3.unsat,
+                )
+                summary = "Z3 refutation proved the goal from the typed assumptions."
+            else:
+                final = self._new_node(f"Z3 returned {outcome}: {solver.reason_unknown()}", "dead", tactic_parent)
+                summary = f"Z3 could not decide the goal: {solver.reason_unknown()}."
+        elif spec.mode == "sat":
+            proven = outcome == z3.sat
+            if outcome == z3.sat:
+                final = self._qed(
+                    tactic_parent,
+                    "Satisfying assignment: "
+                    + ", ".join(f"{key} = {value}" for key, value in model.items()),
+                    lambda: solver.check() == z3.sat,
+                )
+                summary = "Z3 found a satisfying model."
+            else:
+                final = self._new_node(f"No satisfying model; solver returned {outcome}.", "dead", tactic_parent)
+                summary = "No satisfying assignment exists." if outcome == z3.unsat else solver.reason_unknown()
+        else:
+            proven = outcome == z3.unsat
+            if outcome == z3.unsat:
+                final = self._qed(
+                    tactic_parent,
+                    "The asserted goal is unsatisfiable under the assumptions.",
+                    lambda: solver.check() == z3.unsat,
+                )
+                summary = "Z3 proved the asserted goal unsatisfiable."
+            else:
+                final = self._new_node(
+                    "Counterexample found: "
+                    + ", ".join(f"{key} = {value}" for key, value in model.items()),
+                    "dead",
+                    tactic_parent,
+                )
+                summary = "The assertion is satisfiable, so it is not unsatisfiable."
+
+        if proven and spec.mode != "sat":
+            for assumption in spec.assumptions:
+                axiom_id = self.brain.add_knowledge_node(
+                    f"Assumption: {assumption}",
+                    "Axiom",
+                    confidence=1.0,
+                    definition=f"Proof premise supplied by the problem: {assumption}",
+                )
+                self._axiom_ids.append(axiom_id)
+            cached_lemma = self.lemma_bank.get(statement)
+            if cached_lemma and cached_lemma.get("verified") is True:
+                # The current Z3 result independently rechecks a cached lemma before use.
+                self._lemma_ids.append(
+                    self.brain.add_knowledge_node(
+                        f"Lemma: {statement}",
+                        "Theorem",
+                        confidence=1.0,
+                        definition="Previously stored lemma re-verified by the current Z3 proof.",
+                    )
+                )
+        result = self._finish(
+            statement,
+            spec.mode,
+            proven,
+            summary,
+            register_theorem=spec.mode != "sat",
+        )
+        result.update({
+            "proof_spec": spec.to_dict(),
+            "solver_result": str(outcome),
+            "model": model,
+            "counterexample": (
+                model
+                if outcome == z3.sat
+                and (spec.mode == "sat" or not proven)
+                else {}
+            ),
+            "unsat_core": unsat_core,
+            "tactics": [
+                "z3_smt_refutation",
+                "sympy_algebraic_normalize" if spec.domain in {"algebra", "inequality", "number_theory"} else None,
+                "sum_of_squares_decomposition" if spec.domain == "inequality" else None,
+                "induction_base_and_step" if spec.domain == "induction" else None,
+                "contradiction_descent" if spec.domain == "number_theory" else None,
+            ],
+        })
+        result["tactics"] = [tactic for tactic in result["tactics"] if tactic]
+        return result
+
+    def record_verified_derivation(
+        self,
+        statement: str,
+        steps: list[dict[str, Any]],
+        *,
+        domain: str,
+        postulates: list[str],
+        depth: int,
+        validators: list[Callable[[], bool]],
+    ) -> dict[str, Any]:
+        """Record a caller-checked equational derivation as a formal proof tree."""
+        if len(steps) != len(validators):
+            raise ValueError("Every derivation step must have exactly one validator.")
+        self._begin_attempt(statement)
+        parent = 0
+        verified_steps: list[dict[str, Any]] = []
+        for step, validator in zip(steps, validators):
+            if not all(key in step for key in ("before", "after", "rule", "substitution")):
+                raise ValueError("A rewrite step needs before, after, rule, and substitution.")
+            label = (
+                f"Apply {step['rule']} with {step['substitution']}: "
+                f"{step['before']} -> {step['after']}."
+            )
+            parent = self._record_transition(parent, label, validator)
+            if self.proof_nodes[parent]["status"] != "valid":
+                result = self._finish(
+                    statement, "theory_rewrite", False,
+                    f"Rewrite step {len(verified_steps) + 1} was rejected.",
+                    register_theorem=False,
+                )
+                result["failed_step"] = step
+                return result
+            verified_steps.append(dict(step))
+            self.scratchpad.record_substitution(step["substitution"])
+
+        qed = self._qed(
+            parent,
+            f"All {len(verified_steps)} postulate/lemma rewrites reach {statement}.",
+            lambda: len(verified_steps) == len(validators),
+        )
+        proven = self.proof_nodes[qed]["status"] == "qed"
+        result = self._finish(
+            statement,
+            "theory_rewrite",
+            proven,
+            f"Verified {len(verified_steps)} equational rewrite steps from {domain} premises.",
+            register_theorem=False,
+        )
+        if proven:
+            result.update({
+                "domain": domain,
+                "postulates": list(postulates),
+                "proof_kind": "equational_rewrite",
+                "depth": depth,
+                "rewrite_path": verified_steps,
+            })
+        return result
+
+    @staticmethod
+    def _typed_assumptions(
+        spec: ProofSpec, variables: dict[str, Any], solver: z3.Solver
+    ) -> None:
+        for name, kind in spec.variables.items():
+            if kind in {"PosReal", "PosInt"}:
+                solver.add(variables[name] > 0)
 
     def _prove_algebra(self, statement: str, mode: str) -> dict[str, Any]:
         start = 0

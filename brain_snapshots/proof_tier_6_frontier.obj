@@ -1,0 +1,52 @@
+# Offline ProofEngine 3D search tree
+# state 0 [start]: 12-variable 3-SAT goal; 51 clauses.
+# state 1 [valid]: Branch frontier_x0 = False; incremental solver says sat.
+# state 2 [qed]: Q.E.D. satisfying assignment: frontier_x0=False, frontier_x1=False, frontier_x2=True, frontier_x3=True, frontier_x4=True, frontier_x5=True, frontier_x6=True, frontier_x7=True, frontier_x8=False, frontier_x9=False, frontier_x10=False, frontier_x11=True
+v -0.713598 -0.656625 -0.337881
+v -0.713598 -0.656625 0.102119
+v -0.713598 -0.216625 -0.337881
+v -0.713598 -0.216625 0.102119
+v -0.273598 -0.656625 -0.337881
+v -0.273598 -0.656625 0.102119
+v -0.273598 -0.216625 -0.337881
+v -0.273598 -0.216625 0.102119
+v 2.153593 5.638174 0.011945
+v 1.813593 5.638174 0.011945
+v 1.983593 5.808174 0.011945
+v 1.983593 5.468174 0.011945
+v 1.983593 5.638174 0.181945
+v 1.983593 5.638174 -0.158055
+v 5.825103 -2.507515 0.020540
+v 5.825103 -2.847515 0.020540
+v 5.485103 -2.847515 0.020540
+v 5.485103 -2.507515 0.020540
+v 5.655103 -2.677515 0.360540
+v -0.493598 -0.436625 -0.117881
+v 1.983593 5.638174 0.011945
+v 1.983593 5.638174 0.011945
+v 5.655103 -2.677515 0.190540
+g Start_Goal
+f 1 3 4 2
+f 5 6 8 7
+f 1 2 6 5
+f 3 7 8 4
+f 1 5 7 3
+f 2 4 8 6
+g Valid_Proof_Path
+f 9 11 13
+f 11 10 13
+f 10 12 13
+f 12 9 13
+f 11 9 14
+f 10 11 14
+f 12 10 14
+f 9 12 14
+g QED_Axiom_Nodes
+f 15 16 19
+f 16 17 19
+f 17 18 19
+f 18 15 19
+f 15 18 17 16
+g Proof_tree_edges
+l 20 21
+l 22 23

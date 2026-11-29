@@ -735,3 +735,141 @@
 - Interestingness: 3.000
 - SpatialBrain node: `k000134`
 
+## group_theory: (a*inv(a)) = (e*e)
+
+- Proven from postulates: associativity, right_identity, right_inverse
+- Rewrite depth: 2
+- Interestingness: 5.000
+- Step 1: `(a*inv(a))` via `right_identity` -> `((a*inv(a))*e)`
+- Step 2: `((a*inv(a))*e)` via `right_inverse` -> `(e*e)`
+
+## group_theory: ((a*e)*e) = a
+
+- Proven from postulates: associativity, right_identity, right_inverse
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `((a*e)*e)` via `right_identity` -> `(a*e)`
+- Step 2: `(a*e)` via `right_identity` -> `a`
+
+## group_theory: (a*(inv(a)*e)) = (e*e)
+
+- Proven from postulates: associativity, right_identity, right_inverse
+- Rewrite depth: 2
+- Interestingness: 3.333
+- Step 1: `(a*(inv(a)*e))` via `associativity` -> `((a*inv(a))*e)`
+- Step 2: `((a*inv(a))*e)` via `right_inverse` -> `(e*e)`
+
+## group_theory: (a*(inv(a)*e)) = ((e*e)*e)
+
+- Proven from postulates: associativity, right_identity, right_inverse
+- Rewrite depth: 2
+- Interestingness: 3.333
+- Step 1: `(a*(inv(a)*e))` via `associativity` -> `((a*inv(a))*e)`
+- Step 2: `((a*inv(a))*e)` via `lemma:(a*inv(a)) = (e*e)` -> `((e*e)*e)`
+
+## boolean_lattice: OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 4
+- Interestingness: 5.714
+- Step 1: `OR(NOT(NOT(a)),NOT(NOT(b)))` via `or_commutativity` -> `OR(NOT(NOT(b)),NOT(NOT(a)))`
+- Step 2: `OR(NOT(NOT(b)),NOT(NOT(a)))` via `negation_involution` -> `NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a)))))`
+- Step 3: `NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a)))))` via `negation_involution` -> `NOT(NOT(OR(b,NOT(NOT(a)))))`
+- Step 4: `NOT(NOT(OR(b,NOT(NOT(a)))))` via `negation_involution` -> `NOT(NOT(OR(b,a)))`
+
+## boolean_lattice: NOT(NOT(NOT(NOT(a)))) = a
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `NOT(NOT(NOT(NOT(a))))` via `negation_involution` -> `NOT(NOT(a))`
+- Step 2: `NOT(NOT(a))` via `negation_involution` -> `a`
+
+## boolean_lattice: NOT(NOT(OR(b,a))) = OR(a,b)
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `NOT(NOT(OR(b,a)))` via `negation_involution` -> `OR(b,a)`
+- Step 2: `OR(b,a)` via `or_commutativity` -> `OR(a,b)`
+
+## boolean_lattice: OR(NOT(NOT(a)),b) = OR(b,a)
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `OR(NOT(NOT(a)),b)` via `or_commutativity` -> `OR(b,NOT(NOT(a)))`
+- Step 2: `OR(b,NOT(NOT(a)))` via `negation_involution` -> `OR(b,a)`
+
+## boolean_lattice: OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 2.857
+- Step 1: `OR(NOT(NOT(a)),NOT(NOT(b)))` via `or_commutativity` -> `OR(NOT(NOT(b)),NOT(NOT(a)))`
+- Step 2: `OR(NOT(NOT(b)),NOT(NOT(a)))` via `lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))` -> `NOT(NOT(OR(a,b)))`
+
+## boolean_lattice: OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,NOT(NOT(a)))
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 2.857
+- Step 1: `OR(NOT(NOT(a)),NOT(NOT(b)))` via `or_commutativity` -> `OR(NOT(NOT(b)),NOT(NOT(a)))`
+- Step 2: `OR(NOT(NOT(b)),NOT(NOT(a)))` via `negation_involution` -> `OR(b,NOT(NOT(a)))`
+
+## boolean_lattice: OR(b,NOT(NOT(a))) = OR(a,b)
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `OR(b,NOT(NOT(a)))` via `or_commutativity` -> `OR(NOT(NOT(a)),b)`
+- Step 2: `OR(NOT(NOT(a)),b)` via `negation_involution` -> `OR(a,b)`
+
+## boolean_lattice: OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 2.857
+- Step 1: `OR(NOT(NOT(a)),NOT(NOT(b)))` via `lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))` -> `NOT(NOT(OR(b,a)))`
+- Step 2: `NOT(NOT(OR(b,a)))` via `negation_involution` -> `OR(b,a)`
+
+## boolean_lattice: OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)
+
+- Proven from postulates: or_commutativity, or_associativity, negation_involution
+- Rewrite depth: 2
+- Interestingness: 2.857
+- Step 1: `OR(NOT(NOT(a)),NOT(NOT(b)))` via `or_commutativity` -> `OR(NOT(NOT(b)),NOT(NOT(a)))`
+- Step 2: `OR(NOT(NOT(b)),NOT(NOT(a)))` via `lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)` -> `OR(a,b)`
+
+## peano_arithmetic: (a+S(0)) = S(a)
+
+- Proven from postulates: add_zero, add_successor
+- Rewrite depth: 2
+- Interestingness: 5.000
+- Step 1: `(a+S(0))` via `add_successor` -> `S((a+0))`
+- Step 2: `S((a+0))` via `add_zero` -> `S(a)`
+
+## peano_arithmetic: (a+S(S(0))) = S(S(a))
+
+- Proven from postulates: add_zero, add_successor
+- Rewrite depth: 2
+- Interestingness: 4.000
+- Step 1: `(a+S(S(0)))` via `add_successor` -> `S((a+S(0)))`
+- Step 2: `S((a+S(0)))` via `lemma:(a+S(0)) = S(a)` -> `S(S(a))`
+
+## peano_arithmetic: ((a+0)+S(0)) = S(a)
+
+- Proven from postulates: add_zero, add_successor
+- Rewrite depth: 2
+- Interestingness: 3.333
+- Step 1: `((a+0)+S(0))` via `lemma:(a+S(0)) = S(a)` -> `S((a+0))`
+- Step 2: `S((a+0))` via `add_zero` -> `S(a)`
+
+## peano_arithmetic: ((a+0)+S(0)) = (S(a)+0)
+
+- Proven from postulates: add_zero, add_successor
+- Rewrite depth: 2
+- Interestingness: 3.333
+- Step 1: `((a+0)+S(0))` via `add_zero` -> `(((a+0)+S(0))+0)`
+- Step 2: `(((a+0)+S(0))+0)` via `lemma:((a+0)+S(0)) = S(a)` -> `(S(a)+0)`
+

@@ -18,6 +18,8 @@ python agent.py invent 1
 python agent.py prove "x**2 - 1 = (x - 1)*(x + 1)"
 python agent.py prove "x**2 >= 0" --mode inequality
 python agent.py benchmark
+python agent.py explore group_theory --cycles 25
+python agent.py explore boolean_lattice --cycles 25
 python agent.py export
 ```
 
@@ -31,7 +33,16 @@ mesh `brain_snapshots/brain_state.obj`, and theorem log
 `brain_snapshots/discovered_theorems.md`. The daily GitHub Actions workflow
 ingests local books, runs an invention cycle, and commits updated snapshots.
 
-The offline proof engine uses SymPy and Z3, keeps proven lemmas in
+The offline proof engine translates supported natural-language and symbolic
+prompts into a typed `ProofSpec` (`algebra`, `inequality`, `boolean`,
+`number_theory`, or `induction`) before solving. It uses SymPy and multi-theory
+Z3, reports models for falsified claims, keeps proven lemmas in
 `brain_snapshots/lemma_bank.json`, and exports a dedicated proof-search mesh to
 `brain_snapshots/proof_tree.obj`. `python benchmark.py` runs five progressively
-harder proof challenges and exports one 3D proof graph per tier.
+harder proof challenges plus a 12-variable 3-SAT frontier instance, exporting
+one 3D proof graph per tier.
+
+`agent.py explore [group_theory|boolean_lattice|peano_arithmetic]` performs
+offline equational discovery using only that domain's explicit postulates and
+lemmas previously certified from the same postulates. It writes the 3D proof
+ladder to `brain_snapshots/theory_ladder.obj`.

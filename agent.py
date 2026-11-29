@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
+from dataclasses import replace
 
 from brain_engine import SpatialBrain
 from export_3d import export_brain_to_obj
 from knowledge_reader import ingest_books
 from math_inventor import MathInventor
 from proof_engine import ProofEngine
+from problem_parser import parse_to_spec
 from stem_reasoner import STEMReasoner
 from benchmark import run_benchmark
+from theory_explorer import AXIOM_PACKS, TheoryExplorer
 
 
 SNAPSHOT_DIR = Path("brain_snapshots")
@@ -38,11 +42,26 @@ def _parser() -> argparse.ArgumentParser:
     prove = commands.add_parser("prove", help="formally verify a mathematical statement")
     prove.add_argument("statement", nargs="+")
     prove.add_argument(
+        "--spec",
+        action="store_true",
+        help="show the normalized ProofSpec before solving (also shown by default)",
+    )
+    prove.add_argument(
         "--mode",
-        choices=("auto", "algebra", "induction", "inequality", "contradiction"),
+        choices=("auto", "prove", "unsat", "sat", "algebra", "induction", "inequality", "contradiction"),
         default="auto",
     )
     commands.add_parser("benchmark", help="run the five-tier offline proof benchmark")
+    explore = commands.add_parser(
+        "explore", help="discover theorems from a theory's foundational postulates"
+    )
+    explore.add_argument(
+        "domain",
+        nargs="?",
+        choices=tuple(AXIOM_PACKS),
+        default="group_theory",
+    )
+    explore.add_argument("--cycles", type=int, default=25)
     commands.add_parser("export", help="save JSON, OBJ, and theorem snapshots")
     return parser
 
@@ -87,14 +106,37 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "prove":
         statement = " ".join(args.statement)
+        proof_spec = parse_to_spec(statement)
+        if args.mode in {"prove", "unsat", "sat"}:
+            proof_spec = replace(proof_spec, mode=args.mode)
+        print("ProofSpec:")
+        print(json.dumps(proof_spec.to_dict(), indent=2))
         engine = ProofEngine(brain)
-        result = engine.prove(statement, mode=args.mode)
+        result = engine.prove(proof_spec)
         proof_path = engine.export_proof_3d()
-        print(f"Statement: {statement}")
+        print(f"Goal: {proof_spec.goal}")
         for index, step in enumerate(result["steps"], 1):
             print(f"{index}. {step}")
+        if result.get("counterexample"):
+            label = "Witness" if proof_spec.mode == "sat" else "Counterexample"
+            print(
+                f"{label} found: "
+                + ", ".join(
+                    f"{key} = {value}"
+                    for key, value in result["counterexample"].items()
+                )
+            )
+        if result.get("unsat_core"):
+            print(f"Unsat core: {', '.join(result['unsat_core'])}")
+        outcome = (
+            "WITNESS FOUND"
+            if proof_spec.mode == "sat" and result["proven"]
+            else "PROVEN"
+            if result["proven"]
+            else "NOT PROVEN"
+        )
         print(
-            f"Result: {'PROVEN' if result['proven'] else 'NOT PROVEN'}; "
+            f"Result: {outcome}; "
             f"nodes explored: {result['nodes_explored']}; proof graph: {proof_path}"
         )
         if result.get("reason"):
@@ -104,6 +146,34 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "benchmark":
         results = run_benchmark(brain, SNAPSHOT_DIR)
         return 0 if all(result["proven"] for result in results) else 1
+
+    if args.command == "explore":
+        if args.cycles < 0:
+            raise ValueError("--cycles must be non-negative.")
+        explorer = TheoryExplorer(brain)
+        result = explorer.explore(args.domain, args.cycles)
+        print(f"Domain: {result['domain']}")
+        print("Loaded postulates only:")
+        for postulate in result["postulates"]:
+            print(f"- {postulate}")
+        print("Invented concepts:")
+        for concept in result["invented_concepts"]:
+            print(f"- {concept}")
+        print("Proven theorem ladder:")
+        for theorem in result["theorems"]:
+            print(
+                f"- depth {theorem['depth']}: {theorem['statement']} "
+                f"(interestingness {theorem['interestingness']:.3f})"
+            )
+            for index, step in enumerate(theorem["steps"], 1):
+                print(
+                    f"  {index}. {step['before']} --[{step['rule']}]--> "
+                    f"{step['after']}"
+                )
+        print(f"Theory ladder: {result['ladder']}")
+        print(f"Updated brain: {SNAPSHOT_DIR / 'brain_state.obj'}")
+        print(f"Theorems discovered: {len(result['theorems'])}")
+        return 0
 
     if args.command == "export":
         brain.save_state(STATE_PATH)

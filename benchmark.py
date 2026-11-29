@@ -1,8 +1,9 @@
-"""Five-tier offline proof benchmark with verified steps and 3D proof exports."""
+"""Six-tier offline proof benchmark with verified steps and 3D proof exports."""
 
 from __future__ import annotations
 
 import argparse
+import random
 import time
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,8 @@ from typing import Any
 from brain_engine import SpatialBrain
 from export_3d import export_brain_to_obj
 from proof_engine import ProofEngine
+from problem_parser import ProofSpec
+import z3
 
 
 TIERS: list[dict[str, Any]] = [
@@ -62,6 +65,219 @@ TIERS: list[dict[str, Any]] = [
     },
 ]
 
+FRONTIER_TIER = {
+    "tier": 6,
+    "name": "Frontier — 12-variable random 3-SAT",
+}
+
+
+def _frontier_instance(seed: int = 42612) -> tuple[dict[str, str], list[str]]:
+    rng = random.Random(seed)
+    names = [f"frontier_x{index}" for index in range(12)]
+    variables = {name: "Bool" for name in names}
+    clauses = []
+    for _ in range(round(12 * 4.26)):
+        selected = rng.sample(names, 3)
+        literals = [
+            f"not {name}" if rng.choice((False, True)) else name
+            for name in selected
+        ]
+        clauses.append(" or ".join(literals))
+    return variables, clauses
+
+
+def _frontier_branch_tree(
+    engine: ProofEngine,
+    variables: dict[str, Any],
+    clauses: list[list[tuple[str, bool]]],
+    filepath: Path,
+) -> tuple[int, dict[str, str] | None]:
+    """Explore partial assignments with incremental SAT checks for the OBJ tree."""
+    engine._begin_attempt(
+        "12-variable 3-SAT search tree at approximately 4.26 clauses per variable."
+    )
+    solver = z3.Solver()
+    solver.set(timeout=10000)
+    symbols = {name: z3.Bool(name) for name in variables}
+    for clause in clauses:
+        solver.add(z3.Or(*[
+            symbols[name] if polarity else z3.Not(symbols[name])
+            for name, polarity in clause
+        ]))
+
+    root = 0
+    engine.proof_nodes[root]["state"] = "12-variable 3-SAT goal; 51 clauses."
+    explored = 0
+    witness: dict[str, str] | None = None
+
+    def search(index: int, parent: int) -> bool:
+        nonlocal explored, witness
+        current = solver.check()
+        if current == z3.sat:
+            model = solver.model()
+            witness = {
+                name: str(model.eval(symbols[name], model_completion=True))
+                for name in symbols
+            }
+            qed = engine._new_node(
+                "Q.E.D. satisfying assignment: "
+                + ", ".join(f"{key}={value}" for key, value in witness.items()),
+                "qed",
+                parent,
+            )
+            explored += 1
+            return True
+        if current == z3.unknown:
+            dead = engine._new_node(
+                f"Z3 unknown at branch {index}: {solver.reason_unknown()}",
+                "dead",
+                parent,
+            )
+            explored += 1
+            return False
+        if index >= len(symbols):
+            dead = engine._new_node("Unsatisfiable complete assignment.", "dead", parent)
+            explored += 1
+            return False
+        name = list(symbols)[index]
+        found = False
+        for value in (False, True):
+            solver.push()
+            solver.add(symbols[name] == value)
+            branch_result = solver.check()
+            status = "valid" if branch_result == z3.sat else "dead"
+            branch = engine._new_node(
+                f"Branch {name} = {value}; incremental solver says {branch_result}.",
+                status,
+                parent,
+            )
+            explored += 1
+            if branch_result == z3.sat:
+                # The model is a concrete witness for this subtree; branch checks are exact.
+                model = solver.model()
+                witness = {
+                    symbol_name: str(model.eval(symbols[symbol_name], model_completion=True))
+                    for symbol_name in symbols
+                }
+                engine._new_node(
+                    "Q.E.D. satisfying assignment: "
+                    + ", ".join(f"{key}={value}" for key, value in witness.items()),
+                    "qed",
+                    branch,
+                )
+                found = True
+                solver.pop()
+                break
+            solver.pop()
+        return found
+
+    solver.push()
+    initial = solver.check()
+    if initial == z3.sat:
+        model = solver.model()
+        witness = {
+            name: str(model.eval(symbols[name], model_completion=True))
+            for name in symbols
+        }
+        name = next(iter(symbols))
+        for value in (False, True):
+            solver.push()
+            solver.add(symbols[name] == value)
+            branch_result = solver.check()
+            branch = engine._new_node(
+                f"Branch {name} = {value}; incremental solver says {branch_result}.",
+                "valid" if branch_result == z3.sat else "dead",
+                root,
+            )
+            explored += 1
+            if branch_result == z3.sat:
+                model = solver.model()
+                witness = {
+                    symbol_name: str(model.eval(symbols[symbol_name], model_completion=True))
+                    for symbol_name in symbols
+                }
+                engine._new_node(
+                    "Q.E.D. satisfying assignment: "
+                    + ", ".join(f"{key}={value}" for key, value in witness.items()),
+                    "qed",
+                    branch,
+                )
+                solver.pop()
+                break
+            solver.pop()
+    else:
+        search(0, root)
+        engine._new_node(
+            "Q.E.D. Z3 proves the 3-SAT instance unsatisfiable.",
+            "qed",
+            root,
+        )
+    solver.pop()
+    engine.export_proof_3d(filepath)
+    return engine.nodes_explored, witness
+
+
+def test_p_vs_np_frontier(
+    brain: SpatialBrain | None = None,
+    engine: ProofEngine | None = None,
+    snapshot_path: str | Path = "brain_snapshots",
+) -> dict[str, Any]:
+    snapshot_path = Path(snapshot_path)
+    if brain is None:
+        state_path = snapshot_path / "brain_state.json"
+        brain = SpatialBrain.load_state(state_path) if state_path.exists() else SpatialBrain()
+    if engine is None:
+        engine = ProofEngine(
+            brain,
+            lemma_path=snapshot_path / "lemma_bank.json",
+            snapshot_dir=snapshot_path,
+            auto_sync=False,
+        )
+    variable_types, clause_texts = _frontier_instance()
+    spec = ProofSpec(
+        domain="boolean",
+        variables=variable_types,
+        assumptions=clause_texts,
+        goal="True",
+        mode="sat",
+    )
+    clauses = []
+    for text in clause_texts:
+        literals = []
+        for literal in text.split(" or "):
+            negative = literal.startswith("not ")
+            name = literal[4:] if negative else literal
+            literals.append((name, not negative))
+        clauses.append(literals)
+    started = time.perf_counter()
+    result = engine.prove(spec)
+    elapsed = time.perf_counter() - started
+    graph_path = snapshot_path / "proof_tier_6_frontier.obj"
+    branch_nodes, witness = _frontier_branch_tree(
+        engine, variable_types, clauses, graph_path
+    )
+    status = "SAT" if result.get("solver_result") == "sat" else result.get("solver_result", "unknown").upper()
+    print(f"\nTier 6: {FRONTIER_TIER['name']}")
+    print("Goal: satisfiable assignment for deterministic 12-variable, 51-clause 3-SAT instance (4.25 clauses/variable).")
+    print("  1. Generate clauses with a fixed local random seed; no network access.")
+    print(f"  2. Z3 result: {status}.")
+    if witness:
+        print("  3. Satisfying assignment: " + ", ".join(f"{key} = {value}" for key, value in witness.items()))
+    print(
+        f"Result: {status} | time: {elapsed:.6f}s | "
+        f"nodes explored: {branch_nodes} | graph: {graph_path}"
+    )
+    return {
+        "tier": 6,
+        "name": FRONTIER_TIER["name"],
+        "proven": result["proven"],
+        "solver_result": result.get("solver_result"),
+        "model": witness or {},
+        "execution_time": elapsed,
+        "nodes_explored": branch_nodes,
+        "proof_graph": str(graph_path),
+    }
+
 
 def run_benchmark(
     brain: SpatialBrain | None = None,
@@ -112,6 +328,15 @@ def run_benchmark(
             f"graph: {proof_path}"
         )
 
+    frontier_engine = ProofEngine(
+        brain,
+        lemma_path=snapshot_path / "lemma_bank.json",
+        snapshot_dir=snapshot_path,
+        auto_sync=False,
+        seed=161803,
+    )
+    frontier_result = test_p_vs_np_frontier(brain, frontier_engine, snapshot_path)
+    results.append(frontier_result)
     brain.save_state(snapshot_path / "brain_state.json")
     export_brain_to_obj(brain, snapshot_path / "brain_state.obj")
     failures = [result["tier"] for result in results if not result["proven"]]

@@ -56,14 +56,888 @@
       "verified": true
     },
     {
-      "statement": "x**2 - 1 = (x - 1)*(x + 1)",
+      "statement": "Implies(x1 & x2, x1)",
       "steps": [
-        "x**2 - 1 = (x - 1)*(x + 1)",
-        "Expand left minus right: 0 = 0.",
-        "Q.E.D.: Simplify the exact difference to zero."
+        "{\"assumptions\": [], \"domain\": \"boolean\", \"goal\": \"Implies(x1 & x2, x1)\", \"mode\": \"prove\", \"variables\": {\"x1\": \"Bool\", \"x2\": \"Bool\"}}",
+        "Typed variables: x1: Bool, x2: Bool.",
+        "z3_smt_refutation: Refute the goal by checking assumptions AND Not(goal).",
+        "Q.E.D.: Z3 found assumptions AND Not(goal) unsatisfiable."
       ],
-      "mode": "algebra",
+      "mode": "prove",
       "verified": true
+    },
+    {
+      "statement": "a/2 + b/2 >= sqrt(a*b)",
+      "steps": [
+        "{\"assumptions\": [\"a > 0\", \"b > 0\"], \"domain\": \"inequality\", \"goal\": \"a/2 + b/2 >= sqrt(a*b)\", \"mode\": \"prove\", \"variables\": {\"a\": \"PosReal\", \"b\": \"PosReal\"}}",
+        "Typed variables: a: PosReal, b: PosReal.",
+        "Assume a > 0 [assumption_0].",
+        "Assume b > 0 [assumption_1].",
+        "sympy_algebraic_normalize: sqrt(a*b) <= a/2 + b/2.",
+        "sum_of_squares_decomposition candidate: factor(lhs-rhs) = (a + b - 2*sqrt(a*b))/2.",
+        "z3_smt_refutation: Refute the goal by checking assumptions AND Not(goal).",
+        "Q.E.D.: Z3 found assumptions AND Not(goal) unsatisfiable."
+      ],
+      "mode": "prove",
+      "verified": true
+    },
+    {
+      "statement": "(a*inv(a)) = (e*e)",
+      "steps": [
+        "(a*inv(a)) = (e*e)",
+        "Apply right_identity with {'a': '(a*inv(a))'}: (a*inv(a)) -> ((a*inv(a))*e).",
+        "Apply right_inverse with {'a': 'a'}: ((a*inv(a))*e) -> (e*e).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach (a*inv(a)) = (e*e)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "(a*inv(a))",
+          "after": "((a*inv(a))*e)",
+          "rule": "right_identity",
+          "substitution": {
+            "a": "(a*inv(a))"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "((a*inv(a))*e)",
+          "after": "(e*e)",
+          "rule": "right_inverse",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "statement": "((a*e)*e) = a",
+      "steps": [
+        "((a*e)*e) = a",
+        "Apply right_identity with {'a': '(a*e)'}: ((a*e)*e) -> (a*e).",
+        "Apply right_identity with {'a': 'a'}: (a*e) -> a.",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach ((a*e)*e) = a."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "((a*e)*e)",
+          "after": "(a*e)",
+          "rule": "right_identity",
+          "substitution": {
+            "a": "(a*e)"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "(a*e)",
+          "after": "a",
+          "rule": "right_identity",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "statement": "(a*(inv(a)*e)) = (e*e)",
+      "steps": [
+        "(a*(inv(a)*e)) = (e*e)",
+        "Apply associativity with {'a': 'a', 'b': 'inv(a)', 'c': 'e'}: (a*(inv(a)*e)) -> ((a*inv(a))*e).",
+        "Apply right_inverse with {'a': 'a'}: ((a*inv(a))*e) -> (e*e).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach (a*(inv(a)*e)) = (e*e)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "(a*(inv(a)*e))",
+          "after": "((a*inv(a))*e)",
+          "rule": "associativity",
+          "substitution": {
+            "a": "a",
+            "b": "inv(a)",
+            "c": "e"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "((a*inv(a))*e)",
+          "after": "(e*e)",
+          "rule": "right_inverse",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "statement": "(a*(inv(a)*e)) = ((e*e)*e)",
+      "steps": [
+        "(a*(inv(a)*e)) = ((e*e)*e)",
+        "Apply associativity with {'a': 'a', 'b': 'inv(a)', 'c': 'e'}: (a*(inv(a)*e)) -> ((a*inv(a))*e).",
+        "Apply lemma:(a*inv(a)) = (e*e) with {'a': 'a'}: ((a*inv(a))*e) -> ((e*e)*e).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach (a*(inv(a)*e)) = ((e*e)*e)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "(a*(inv(a)*e))",
+          "after": "((a*inv(a))*e)",
+          "rule": "associativity",
+          "substitution": {
+            "a": "a",
+            "b": "inv(a)",
+            "c": "e"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "((a*inv(a))*e)",
+          "after": "((e*e)*e)",
+          "rule": "lemma:(a*inv(a)) = (e*e)",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "a",
+        "e"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))",
+      "steps": [
+        "OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))",
+        "Apply or_commutativity with {'a': 'NOT(NOT(a))', 'b': 'NOT(NOT(b))'}: OR(NOT(NOT(a)),NOT(NOT(b))) -> OR(NOT(NOT(b)),NOT(NOT(a))).",
+        "Apply negation_involution with {'a': 'OR(NOT(NOT(b)),NOT(NOT(a)))'}: OR(NOT(NOT(b)),NOT(NOT(a))) -> NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a))))).",
+        "Apply negation_involution with {'a': 'b'}: NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a))))) -> NOT(NOT(OR(b,NOT(NOT(a))))).",
+        "Apply negation_involution with {'a': 'a'}: NOT(NOT(OR(b,NOT(NOT(a))))) -> NOT(NOT(OR(b,a))).",
+        "Q.E.D.: All 4 postulate/lemma rewrites reach OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 4,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),NOT(NOT(b)))",
+          "after": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "NOT(NOT(a))",
+            "b": "NOT(NOT(b))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "after": "NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a)))))",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "OR(NOT(NOT(b)),NOT(NOT(a)))"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "NOT(NOT(OR(NOT(NOT(b)),NOT(NOT(a)))))",
+          "after": "NOT(NOT(OR(b,NOT(NOT(a)))))",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "b"
+          },
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "NOT(NOT(OR(b,NOT(NOT(a)))))",
+          "after": "NOT(NOT(OR(b,a)))",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "NOT(NOT(NOT(NOT(a)))) = a",
+      "steps": [
+        "NOT(NOT(NOT(NOT(a)))) = a",
+        "Apply negation_involution with {'a': 'NOT(NOT(a))'}: NOT(NOT(NOT(NOT(a)))) -> NOT(NOT(a)).",
+        "Apply negation_involution with {'a': 'a'}: NOT(NOT(a)) -> a.",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach NOT(NOT(NOT(NOT(a)))) = a."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "NOT(NOT(NOT(NOT(a))))",
+          "after": "NOT(NOT(a))",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "NOT(NOT(a))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "NOT(NOT(a))",
+          "after": "a",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a"
+      ]
+    },
+    {
+      "statement": "NOT(NOT(OR(b,a))) = OR(a,b)",
+      "steps": [
+        "NOT(NOT(OR(b,a))) = OR(a,b)",
+        "Apply negation_involution with {'a': 'OR(b,a)'}: NOT(NOT(OR(b,a))) -> OR(b,a).",
+        "Apply or_commutativity with {'a': 'b', 'b': 'a'}: OR(b,a) -> OR(a,b).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach NOT(NOT(OR(b,a))) = OR(a,b)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "NOT(NOT(OR(b,a)))",
+          "after": "OR(b,a)",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "OR(b,a)"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(b,a)",
+          "after": "OR(a,b)",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "b",
+            "b": "a"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),b) = OR(b,a)",
+      "steps": [
+        "OR(NOT(NOT(a)),b) = OR(b,a)",
+        "Apply or_commutativity with {'a': 'NOT(NOT(a))', 'b': 'b'}: OR(NOT(NOT(a)),b) -> OR(b,NOT(NOT(a))).",
+        "Apply negation_involution with {'a': 'a'}: OR(b,NOT(NOT(a))) -> OR(b,a).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(NOT(NOT(a)),b) = OR(b,a)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),b)",
+          "after": "OR(b,NOT(NOT(a)))",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "NOT(NOT(a))",
+            "b": "b"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(b,NOT(NOT(a)))",
+          "after": "OR(b,a)",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            1
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))",
+      "steps": [
+        "OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))",
+        "Apply or_commutativity with {'a': 'NOT(NOT(a))', 'b': 'NOT(NOT(b))'}: OR(NOT(NOT(a)),NOT(NOT(b))) -> OR(NOT(NOT(b)),NOT(NOT(a))).",
+        "Apply lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a))) with {'a': 'b', 'b': 'a'}: OR(NOT(NOT(b)),NOT(NOT(a))) -> NOT(NOT(OR(a,b))).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),NOT(NOT(b)))",
+          "after": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "NOT(NOT(a))",
+            "b": "NOT(NOT(b))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "after": "NOT(NOT(OR(a,b)))",
+          "rule": "lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))",
+          "substitution": {
+            "a": "b",
+            "b": "a"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,NOT(NOT(a)))",
+      "steps": [
+        "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,NOT(NOT(a)))",
+        "Apply or_commutativity with {'a': 'NOT(NOT(a))', 'b': 'NOT(NOT(b))'}: OR(NOT(NOT(a)),NOT(NOT(b))) -> OR(NOT(NOT(b)),NOT(NOT(a))).",
+        "Apply negation_involution with {'a': 'b'}: OR(NOT(NOT(b)),NOT(NOT(a))) -> OR(b,NOT(NOT(a))).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,NOT(NOT(a)))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),NOT(NOT(b)))",
+          "after": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "NOT(NOT(a))",
+            "b": "NOT(NOT(b))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "after": "OR(b,NOT(NOT(a)))",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "b"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(b,NOT(NOT(a))) = OR(a,b)",
+      "steps": [
+        "OR(b,NOT(NOT(a))) = OR(a,b)",
+        "Apply or_commutativity with {'a': 'b', 'b': 'NOT(NOT(a))'}: OR(b,NOT(NOT(a))) -> OR(NOT(NOT(a)),b).",
+        "Apply negation_involution with {'a': 'a'}: OR(NOT(NOT(a)),b) -> OR(a,b).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(b,NOT(NOT(a))) = OR(a,b)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(b,NOT(NOT(a)))",
+          "after": "OR(NOT(NOT(a)),b)",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "b",
+            "b": "NOT(NOT(a))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(NOT(NOT(a)),b)",
+          "after": "OR(a,b)",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)",
+      "steps": [
+        "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)",
+        "Apply lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a))) with {'a': 'a', 'b': 'b'}: OR(NOT(NOT(a)),NOT(NOT(b))) -> NOT(NOT(OR(b,a))).",
+        "Apply negation_involution with {'a': 'OR(b,a)'}: NOT(NOT(OR(b,a))) -> OR(b,a).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),NOT(NOT(b)))",
+          "after": "NOT(NOT(OR(b,a)))",
+          "rule": "lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))",
+          "substitution": {
+            "a": "a",
+            "b": "b"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        },
+        {
+          "before": "NOT(NOT(OR(b,a)))",
+          "after": "OR(b,a)",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "OR(b,a)"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)",
+      "steps": [
+        "OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)",
+        "Apply or_commutativity with {'a': 'NOT(NOT(a))', 'b': 'NOT(NOT(b))'}: OR(NOT(NOT(a)),NOT(NOT(b))) -> OR(NOT(NOT(b)),NOT(NOT(a))).",
+        "Apply lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a) with {'a': 'b', 'b': 'a'}: OR(NOT(NOT(b)),NOT(NOT(a))) -> OR(a,b).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),NOT(NOT(b)))",
+          "after": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "rule": "or_commutativity",
+          "substitution": {
+            "a": "NOT(NOT(a))",
+            "b": "NOT(NOT(b))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "OR(NOT(NOT(b)),NOT(NOT(a)))",
+          "after": "OR(a,b)",
+          "rule": "lemma:OR(NOT(NOT(a)),NOT(NOT(b))) = OR(b,a)",
+          "substitution": {
+            "a": "b",
+            "b": "a"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "statement": "(a+S(0)) = S(a)",
+      "steps": [
+        "(a+S(0)) = S(a)",
+        "Apply add_successor with {'a': 'a', 'b': '0'}: (a+S(0)) -> S((a+0)).",
+        "Apply add_zero with {'a': 'a'}: S((a+0)) -> S(a).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach (a+S(0)) = S(a)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "(a+S(0))",
+          "after": "S((a+0))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "0"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S((a+0))",
+          "after": "S(a)",
+          "rule": "add_zero",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a"
+      ]
+    },
+    {
+      "statement": "(a+S(S(0))) = S(S(a))",
+      "steps": [
+        "(a+S(S(0))) = S(S(a))",
+        "Apply add_successor with {'a': 'a', 'b': 'S(0)'}: (a+S(S(0))) -> S((a+S(0))).",
+        "Apply lemma:(a+S(0)) = S(a) with {'a': 'a'}: S((a+S(0))) -> S(S(a)).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach (a+S(S(0))) = S(S(a))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "(a+S(S(0)))",
+          "after": "S((a+S(0)))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(0)"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S((a+S(0)))",
+          "after": "S(S(a))",
+          "rule": "lemma:(a+S(0)) = S(a)",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "a"
+      ]
+    },
+    {
+      "statement": "((a+0)+S(0)) = S(a)",
+      "steps": [
+        "((a+0)+S(0)) = S(a)",
+        "Apply lemma:(a+S(0)) = S(a) with {'a': '(a+0)'}: ((a+0)+S(0)) -> S((a+0)).",
+        "Apply add_zero with {'a': 'a'}: S((a+0)) -> S(a).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach ((a+0)+S(0)) = S(a)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "((a+0)+S(0))",
+          "after": "S((a+0))",
+          "rule": "lemma:(a+S(0)) = S(a)",
+          "substitution": {
+            "a": "(a+0)"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        },
+        {
+          "before": "S((a+0))",
+          "after": "S(a)",
+          "rule": "add_zero",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ],
+      "symbols": [
+        "a"
+      ]
+    },
+    {
+      "statement": "((a+0)+S(0)) = (S(a)+0)",
+      "steps": [
+        "((a+0)+S(0)) = (S(a)+0)",
+        "Apply add_zero with {'a': '((a+0)+S(0))'}: ((a+0)+S(0)) -> (((a+0)+S(0))+0).",
+        "Apply lemma:((a+0)+S(0)) = S(a) with {'a': 'a'}: (((a+0)+S(0))+0) -> (S(a)+0).",
+        "Q.E.D.: All 2 postulate/lemma rewrites reach ((a+0)+S(0)) = (S(a)+0)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 2,
+      "rewrite_path": [
+        {
+          "before": "((a+0)+S(0))",
+          "after": "(((a+0)+S(0))+0)",
+          "rule": "add_zero",
+          "substitution": {
+            "a": "((a+0)+S(0))"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "(((a+0)+S(0))+0)",
+          "after": "(S(a)+0)",
+          "rule": "lemma:((a+0)+S(0)) = S(a)",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "a"
+      ]
     }
   ]
 }
