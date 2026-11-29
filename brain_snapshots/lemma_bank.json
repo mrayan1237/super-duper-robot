@@ -1145,6 +1145,262 @@
           "source": "postulate"
         }
       ]
+    },
+    {
+      "statement": "a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))",
+      "steps": [
+        "a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(S(S(S(S(S(0)))))))))'}: (a+S(S(S(S(S(S(S(S(S(S(0))))))))))) -> S((a+S(S(S(S(S(S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(S(S(S(S(0))))))))'}: S((a+S(S(S(S(S(S(S(S(S(0))))))))))) -> S(S((a+S(S(S(S(S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(S(S(S(0)))))))'}: S(S((a+S(S(S(S(S(S(S(S(0))))))))))) -> S(S(S((a+S(S(S(S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(S(S(0))))))'}: S(S(S((a+S(S(S(S(S(S(S(0))))))))))) -> S(S(S(S((a+S(S(S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(S(0)))))'}: S(S(S(S((a+S(S(S(S(S(S(0))))))))))) -> S(S(S(S(S((a+S(S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(0))))'}: S(S(S(S(S((a+S(S(S(S(S(0))))))))))) -> S(S(S(S(S(S((a+S(S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(0)))'}: S(S(S(S(S(S((a+S(S(S(S(0))))))))))) -> S(S(S(S(S(S(S((a+S(S(S(0))))))))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(0))'}: S(S(S(S(S(S(S((a+S(S(S(0))))))))))) -> S(S(S(S(S(S(S(S((a+S(S(0))))))))))).",
+        "Apply lemma:(a+S(S(0))) = S(S(a)) with {'a': 'a'}: S(S(S(S(S(S(S(S((a+S(S(0))))))))))) -> S(S(S(S(S(S(S(S(S(S(a)))))))))).",
+        "Q.E.D.: All 9 postulate/lemma rewrites reach a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 9,
+      "rewrite_path": [
+        {
+          "before": "(a+S(S(S(S(S(S(S(S(S(S(0)))))))))))",
+          "after": "S((a+S(S(S(S(S(S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(S(S(S(S(S(0)))))))))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S((a+S(S(S(S(S(S(S(S(S(0)))))))))))",
+          "after": "S(S((a+S(S(S(S(S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(S(S(S(S(0))))))))"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S((a+S(S(S(S(S(S(S(S(0)))))))))))",
+          "after": "S(S(S((a+S(S(S(S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(S(S(S(0)))))))"
+          },
+          "position": [
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S((a+S(S(S(S(S(S(S(0)))))))))))",
+          "after": "S(S(S(S((a+S(S(S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(S(S(0))))))"
+          },
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S(S((a+S(S(S(S(S(S(0)))))))))))",
+          "after": "S(S(S(S(S((a+S(S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(S(0)))))"
+          },
+          "position": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S(S(S((a+S(S(S(S(S(0)))))))))))",
+          "after": "S(S(S(S(S(S((a+S(S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(0))))"
+          },
+          "position": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S(S(S(S((a+S(S(S(S(0)))))))))))",
+          "after": "S(S(S(S(S(S(S((a+S(S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(0)))"
+          },
+          "position": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S(S(S(S(S((a+S(S(S(0)))))))))))",
+          "after": "S(S(S(S(S(S(S(S((a+S(S(0)))))))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(0))"
+          },
+          "position": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S(S(S(S(S(S((a+S(S(0)))))))))))",
+          "after": "S(S(S(S(S(S(S(S(S(S(a))))))))))",
+          "rule": "lemma:(a+S(S(0))) = S(S(a))",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ]
+    },
+    {
+      "statement": "a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))",
+      "steps": [
+        "a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(S(0))))'}: (a+S(S(S(S(S(0)))))) -> S((a+S(S(S(S(0)))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(S(0)))'}: S((a+S(S(S(S(0)))))) -> S(S((a+S(S(S(0)))))).",
+        "Apply add_successor with {'a': 'a', 'b': 'S(S(0))'}: S(S((a+S(S(S(0)))))) -> S(S(S((a+S(S(0)))))).",
+        "Apply lemma:(a+S(S(0))) = S(S(a)) with {'a': 'a'}: S(S(S((a+S(S(0)))))) -> S(S(S(S(S(a))))).",
+        "Q.E.D.: All 4 postulate/lemma rewrites reach a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 4,
+      "rewrite_path": [
+        {
+          "before": "(a+S(S(S(S(S(0))))))",
+          "after": "S((a+S(S(S(S(0))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(S(0))))"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S((a+S(S(S(S(0))))))",
+          "after": "S(S((a+S(S(S(0))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(S(0)))"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S((a+S(S(S(0))))))",
+          "after": "S(S(S((a+S(S(0))))))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "S(S(0))"
+          },
+          "position": [
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "S(S(S((a+S(S(0))))))",
+          "after": "S(S(S(S(S(a)))))",
+          "rule": "lemma:(a+S(S(0))) = S(S(a))",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ]
     }
   ]
 }

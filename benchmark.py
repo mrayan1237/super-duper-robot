@@ -1,16 +1,17 @@
-"""Six-tier offline proof benchmark with verified steps and 3D proof exports."""
+"""Seven-tier offline proof benchmark with verified steps and 3D proof exports."""
 
 from __future__ import annotations
 
 import argparse
 import random
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 from brain_engine import SpatialBrain
 from export_3d import export_brain_to_obj
-from proof_engine import ProofEngine
+from proof_engine import LemmaBank, ProofEngine
 from problem_parser import ProofSpec
 import z3
 
@@ -68,6 +69,11 @@ TIERS: list[dict[str, Any]] = [
 FRONTIER_TIER = {
     "tier": 6,
     "name": "Frontier — 12-variable random 3-SAT",
+}
+
+LONG_FORM_TIER = {
+    "tier": 7,
+    "name": "Long-form — Sixteen-step Peano successor chain",
 }
 
 
@@ -227,12 +233,7 @@ def test_p_vs_np_frontier(
         state_path = snapshot_path / "brain_state.json"
         brain = SpatialBrain.load_state(state_path) if state_path.exists() else SpatialBrain()
     if engine is None:
-        engine = ProofEngine(
-            brain,
-            lemma_path=snapshot_path / "lemma_bank.json",
-            snapshot_dir=snapshot_path,
-            auto_sync=False,
-        )
+        engine = ProofEngine(brain, snapshot_dir=snapshot_path, auto_sync=False)
     variable_types, clause_texts = _frontier_instance()
     spec = ProofSpec(
         domain="boolean",
@@ -279,11 +280,96 @@ def test_p_vs_np_frontier(
     }
 
 
+def test_long_form_hierarchical_proof(
+    brain: SpatialBrain | None = None,
+    engine: ProofEngine | None = None,
+    snapshot_path: str | Path = "brain_snapshots",
+) -> dict[str, Any]:
+    """Prove a long recursive-addition identity using only Peano postulates."""
+    snapshot_path = Path(snapshot_path)
+    if brain is None:
+        state_path = snapshot_path / "brain_state.json"
+        brain = SpatialBrain.load_state(state_path) if state_path.exists() else SpatialBrain()
+    if engine is not None:
+        brain = engine.brain
+
+    levels = 16
+    left = "0"
+    right = "a"
+    for _ in range(levels):
+        left = f"S({left})"
+        right = f"S({right})"
+    midpoint_left = "0"
+    for _ in range(levels // 2):
+        midpoint_left = f"S({midpoint_left})"
+    midpoint = f"(a + {midpoint_left})"
+    for _ in range(levels // 2):
+        midpoint = f"S({midpoint})"
+    spec = ProofSpec(
+        domain="peano_arithmetic",
+        variables={"a": "Int"},
+        assumptions=[],
+        goal=f"a + {left} = {midpoint} = {right}",
+    )
+    with tempfile.TemporaryDirectory(prefix="proof-tier-7-") as temporary_dir:
+        fresh_engine = ProofEngine(
+            brain,
+            lemma_bank=LemmaBank(Path(temporary_dir) / "lemma_bank.json"),
+            snapshot_dir=snapshot_path,
+            auto_sync=False,
+            seed=141421,
+        )
+        started = time.perf_counter()
+        result = fresh_engine.prove(spec)
+        elapsed = time.perf_counter() - started
+        proof_path = fresh_engine.export_proof_3d(snapshot_path / "proof_tier_7.obj")
+        markdown_path = snapshot_path / "latest_proof.md"
+        fresh_engine.format_long_form_proof(result, markdown_path)
+    proof_depth = len(result.get("rewrite_path", []))
+    if result.get("subgoal_results"):
+        proof_depth = sum(
+            len(subresult.get("rewrite_path", []))
+            for subresult in result["subgoal_results"]
+        )
+    print(f"\nTier 7: {LONG_FORM_TIER['name']}")
+    print(f"Goal: {spec.goal}")
+    if result.get("subgoal_results"):
+        step_number = 1
+        for subgoal_index, subresult in enumerate(result["subgoal_results"], 1):
+            print(f"  Subgoal {subgoal_index}: {subresult['statement']}")
+            for step in subresult.get("steps", []):
+                print(f"    {step_number}. {step}")
+                step_number += 1
+    else:
+        for index, step in enumerate(result.get("steps", []), 1):
+            print(f"  {index}. {step}")
+    print(
+        f"Result: {'PROVEN' if result['proven'] else 'FAILED'} | "
+        f"proof depth: {proof_depth} | time: {elapsed:.6f}s | "
+        f"planner nodes: {result.get('planning', {}).get('nodes_explored', 0)} | "
+        f"pruned: {result.get('planning', {}).get('nodes_pruned', 0)} | "
+        f"graph: {proof_path} | report: {markdown_path}"
+    )
+    return {
+        "tier": 7,
+        "name": LONG_FORM_TIER["name"],
+        "statement": spec.goal,
+        "proven": bool(result["proven"] and proof_depth >= 10),
+        "steps": result.get("steps", []),
+        "proof_depth": proof_depth,
+        "execution_time": elapsed,
+        "nodes_explored": result.get("planning", {}).get("nodes_explored", 0),
+        "nodes_pruned": result.get("planning", {}).get("nodes_pruned", 0),
+        "proof_graph": str(proof_path),
+        "markdown_proof": str(markdown_path),
+    }
+
+
 def run_benchmark(
     brain: SpatialBrain | None = None,
     snapshot_dir: str | Path = "brain_snapshots",
 ) -> list[dict[str, Any]]:
-    """Run all five challenges, export each search tree, and persist the brain."""
+    """Run all seven challenges, export each search tree, and persist the brain."""
     snapshot_path = Path(snapshot_dir)
     snapshot_path.mkdir(parents=True, exist_ok=True)
     brain = brain or (
@@ -337,6 +423,7 @@ def run_benchmark(
     )
     frontier_result = test_p_vs_np_frontier(brain, frontier_engine, snapshot_path)
     results.append(frontier_result)
+    results.append(test_long_form_hierarchical_proof(brain, None, snapshot_path))
     brain.save_state(snapshot_path / "brain_state.json")
     export_brain_to_obj(brain, snapshot_path / "brain_state.obj")
     failures = [result["tier"] for result in results if not result["proven"]]

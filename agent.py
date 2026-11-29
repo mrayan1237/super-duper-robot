@@ -47,11 +47,16 @@ def _parser() -> argparse.ArgumentParser:
         help="show the normalized ProofSpec before solving (also shown by default)",
     )
     prove.add_argument(
+        "--long",
+        action="store_true",
+        help="write a detailed hierarchical proof report to latest_proof.md",
+    )
+    prove.add_argument(
         "--mode",
         choices=("auto", "prove", "unsat", "sat", "algebra", "induction", "inequality", "contradiction"),
         default="auto",
     )
-    commands.add_parser("benchmark", help="run the five-tier offline proof benchmark")
+    commands.add_parser("benchmark", help="run the seven-tier offline proof benchmark")
     explore = commands.add_parser(
         "explore", help="discover theorems from a theory's foundational postulates"
     )
@@ -113,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(proof_spec.to_dict(), indent=2))
         engine = ProofEngine(brain)
         result = engine.prove(proof_spec)
+        if args.long:
+            engine.format_long_form_proof(result)
         proof_path = engine.export_proof_3d()
         print(f"Goal: {proof_spec.goal}")
         for index, step in enumerate(result["steps"], 1):
@@ -141,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         if result.get("reason"):
             print(f"Reason: {result['reason']}")
+        if args.long:
+            print(f"Long-form proof: {SNAPSHOT_DIR / 'latest_proof.md'}")
         return 0 if result["proven"] else 1
 
     if args.command == "benchmark":

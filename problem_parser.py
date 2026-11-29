@@ -352,7 +352,9 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
                 assumptions.append(chunk)
 
     # Remove instructions and conversational framing but keep logical structure.
+    goal_source = re.sub(r"^\s*:\s*", "", goal_source)
     goal_source = re.sub(r"^\s*for\s*,?\s*", "", goal_source, flags=re.IGNORECASE)
+    goal_source = re.sub(r"^\s*:\s*", "", goal_source)
     goal_source = re.sub(
         r"\bif\s+(.+?)\s*,?\s+then\s+",
         r"(\1) implies ",

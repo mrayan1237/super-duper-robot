@@ -357,21 +357,6 @@ class TheoryExplorer:
             )
             for postulate in postulates
         ] + lemmas
-        right_inverse = next(
-            (postulate for postulate in postulates if postulate.name == "right_inverse"),
-            None,
-        )
-        if right_inverse is not None:
-            variable = sorted(right_inverse.metavariables)[0]
-            substitution = {variable: ("inv", variable)}
-            rules.append(RewriteRule(
-                name=f"postulate_instance:{right_inverse.name}:inv({variable})",
-                statement=f"e = inv({variable})*inv(inv({variable}))",
-                lhs=right_inverse.rhs,
-                rhs=_instantiate(right_inverse.lhs, substitution),
-                metavariables=frozenset({variable}),
-                source="postulate_instance",
-            ))
         return rules
 
     def _find_path(

@@ -9,7 +9,7 @@
   "seed": null,
   "step_count": 504,
   "total_spikes": 46984,
-  "new_synapses_grown": 14220,
+  "new_synapses_grown": 14248,
   "synapses_pruned": 19,
   "previous_spikes": [
     "n0000",
@@ -134,7 +134,7 @@
   "ingested_files": {
     "sample_stem.md": "8f00b0441f92f0d459a909f8ff05644b66aaf33caef880a8d018c18f88a40678"
   },
-  "next_knowledge_id": 191,
+  "next_knowledge_id": 198,
   "input_neurons": [
     "n0000",
     "n0001",
@@ -6426,6 +6426,146 @@
       "leak_rate": 0.15,
       "last_spike_step": -3,
       "definition": "Verified by peano_arithmetic postulate rewriting; depth 1."
+    },
+    {
+      "id": "k000191",
+      "label": "Lemma: (a+S(S(0))) = S(S(a))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.038279047016863,
+        7.4488877293932045,
+        2.277779917306646
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in peano_arithmetic."
+    },
+    {
+      "id": "k000192",
+      "label": "Theorem: a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        4.528846662079534,
+        4.850861424606089,
+        7.8556388792057845
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 11."
+    },
+    {
+      "id": "k000193",
+      "label": "Lemma: a+0 = a",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        0.19724991039318573,
+        8.15369123901577,
+        2.136878721257691
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in peano_arithmetic."
+    },
+    {
+      "id": "k000194",
+      "label": "Theorem: a + S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(0)))))))))))))))) = S(S(S(S(S(S(S(S((a + S(S(S(S(S(S(S(S(0)))))))))))))))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.3475368230117524,
+        4.461807315957093,
+        7.2010523010617575
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 8."
+    },
+    {
+      "id": "k000195",
+      "label": "Theorem: S(S(S(S(S(S(S(S((a + S(S(S(S(S(S(S(S(0))))))))))))))))) = S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(a))))))))))))))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.5472744055882264,
+        1.6326732159119146,
+        5.79403912693062
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 9."
+    },
+    {
+      "id": "k000196",
+      "label": "Theorem: a + S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(0)))))))))))))))) = S(S(S(S(S(S(S(S((a + S(S(S(S(S(S(S(S(0))))))))))))))))) = S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(a))))))))))))))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        8.934210442738902,
+        1.366315596345754,
+        7.637024657606485
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Conjunctive/equality-chain subgoals were proved independently."
+    },
+    {
+      "id": "k000197",
+      "label": "Theorem: a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.6827640713965035,
+        4.23876787988655,
+        6.7199900864304585
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 4."
     }
   ],
   "synapses": [
@@ -135359,16 +135499,16 @@
       "target": "k000136",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 16,
+      "source_count": 22,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000136",
       "target": "k000135",
-      "weight": 1.5999999999999999,
+      "weight": 2.1999999999999997,
       "confidence": 1.0,
-      "source_count": 8,
+      "source_count": 11,
       "verified": false,
       "last_used_step": -1
     },
@@ -135386,16 +135526,16 @@
       "target": "k000138",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 16,
+      "source_count": 22,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000138",
       "target": "k000137",
-      "weight": 1.5999999999999999,
+      "weight": 2.1999999999999997,
       "confidence": 1.0,
-      "source_count": 8,
+      "source_count": 11,
       "verified": false,
       "last_used_step": -1
     },
@@ -135413,16 +135553,16 @@
       "target": "k000140",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 16,
+      "source_count": 22,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000140",
       "target": "k000139",
-      "weight": 1.5999999999999999,
+      "weight": 2.1999999999999997,
       "confidence": 1.0,
-      "source_count": 8,
+      "source_count": 11,
       "verified": false,
       "last_used_step": -1
     },
@@ -135440,16 +135580,16 @@
       "target": "k000142",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 16,
+      "source_count": 22,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000142",
       "target": "k000141",
-      "weight": 1.5999999999999999,
+      "weight": 2.1999999999999997,
       "confidence": 1.0,
-      "source_count": 8,
+      "source_count": 11,
       "verified": false,
       "last_used_step": -1
     },
@@ -135467,16 +135607,16 @@
       "target": "k000144",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 16,
+      "source_count": 22,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000144",
       "target": "k000143",
-      "weight": 1.5999999999999999,
+      "weight": 2.1999999999999997,
       "confidence": 1.0,
-      "source_count": 8,
+      "source_count": 11,
       "verified": false,
       "last_used_step": -1
     },
@@ -136336,6 +136476,24 @@
       "last_used_step": -1
     },
     {
+      "source": "k000177",
+      "target": "k000192",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000177",
+      "target": "k000195",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
       "source": "k000178",
       "target": "k000180",
       "weight": 0.2,
@@ -136374,6 +136532,42 @@
     {
       "source": "k000178",
       "target": "k000190",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000178",
+      "target": "k000192",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000178",
+      "target": "k000194",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000178",
+      "target": "k000195",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000178",
+      "target": "k000197",
       "weight": 0.8,
       "confidence": 1.0,
       "source_count": 2,
@@ -136507,6 +136701,42 @@
       "last_used_step": -1
     },
     {
+      "source": "k000189",
+      "target": "k000192",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000189",
+      "target": "k000194",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000189",
+      "target": "k000195",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000189",
+      "target": "k000197",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
       "source": "k000190",
       "target": "k000178",
       "weight": 0.2,
@@ -136517,6 +136747,168 @@
     },
     {
       "source": "k000190",
+      "target": "k000189",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000191",
+      "target": "k000192",
+      "weight": 1.0,
+      "confidence": 1.0,
+      "source_count": 3,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000191",
+      "target": "k000197",
+      "weight": 1.0,
+      "confidence": 1.0,
+      "source_count": 3,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000192",
+      "target": "k000178",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000192",
+      "target": "k000191",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000192",
+      "target": "k000189",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000192",
+      "target": "k000177",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000192",
+      "target": "k000193",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000193",
+      "target": "k000192",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000193",
+      "target": "k000195",
+      "weight": 1.6,
+      "confidence": 1.0,
+      "source_count": 4,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000194",
+      "target": "k000178",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000194",
+      "target": "k000189",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000195",
+      "target": "k000177",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000195",
+      "target": "k000178",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000195",
+      "target": "k000193",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000195",
+      "target": "k000189",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000197",
+      "target": "k000178",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000197",
+      "target": "k000191",
+      "weight": 0.4,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000197",
       "target": "k000189",
       "weight": 0.2,
       "confidence": 1.0,

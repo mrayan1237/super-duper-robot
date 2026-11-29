@@ -183,6 +183,183 @@ class CounterexampleHunter:
         return {"status": "undetermined"}
 
 
+class ProofPlanner:
+    """Bounded bidirectional best-first search for equational rewrite proofs."""
+
+    def __init__(
+        self,
+        brain: SpatialBrain | None = None,
+        *,
+        max_beam_width: int = 12,
+        max_depth: int = 30,
+    ) -> None:
+        if max_beam_width < 1 or max_depth < 1:
+            raise ValueError("Beam width and search depth must be positive.")
+        self.brain = brain
+        self.max_beam_width = max_beam_width
+        self.max_depth = max_depth
+        self.nodes_explored = 0
+        self.nodes_pruned = 0
+        self.proof_depth = 0
+        self._label_positions: dict[str, tuple[float, float, float]] = {}
+
+    def _index_brain_labels(self) -> None:
+        token_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+        positions_by_token: dict[str, list[tuple[float, float, float]]] = {}
+        if self.brain is None:
+            return
+        for _, data in self.brain.graph.nodes(data=True):
+            if not data.get("semantic"):
+                continue
+            for token in token_pattern.findall(data.get("label", "").casefold()):
+                positions_by_token.setdefault(token, []).append(data["position"])
+        self._label_positions = {
+            token: tuple(
+                sum(point[axis] for point in points) / len(points)
+                for axis in range(3)
+            )
+            for token, points in positions_by_token.items()
+        }
+
+    @staticmethod
+    def _subterms(term: Any) -> set[Any]:
+        from theory_explorer import _subterms
+
+        return {subterm for _, subterm in _subterms(term)}
+
+    def heuristic_score(self, state: Any, target: Any) -> float:
+        """Estimate rewrite distance from structure, size, symbols, and brain layout."""
+        from theory_explorer import _term_size
+
+        state_terms = self._subterms(state)
+        target_terms = self._subterms(target)
+        shared = len(state_terms & target_terms)
+        union = max(len(state_terms | target_terms), 1)
+        overlap_penalty = 1.0 - shared / union
+        size_penalty = abs(_term_size(state) - _term_size(target))
+        token_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+        state_tokens = set(token_pattern.findall(str(state)))
+        target_tokens = set(token_pattern.findall(str(target)))
+        token_union = max(len(state_tokens | target_tokens), 1)
+        token_penalty = 1.0 - len(state_tokens & target_tokens) / token_union
+        spatial_penalty = 0.0
+        if self._label_positions:
+            state_points = [
+                self._label_positions[token.casefold()]
+                for token in state_tokens
+                if token.casefold() in self._label_positions
+            ]
+            target_points = [
+                self._label_positions[token.casefold()]
+                for token in target_tokens
+                if token.casefold() in self._label_positions
+            ]
+            if state_points and target_points:
+                spatial_penalty = min(
+                    sum((left[i] - right[i]) ** 2 for i in range(3)) ** 0.5
+                    for left in state_points for right in target_points
+                ) / 10.0
+        return overlap_penalty * 8.0 + token_penalty * 3.0 + size_penalty * 0.12 + spatial_penalty
+
+    def search(self, start: Any, goal: Any, rules: list[Any]) -> list[Any] | None:
+        """Search from both ends, pruning by beam width, depth, and term growth."""
+        from theory_explorer import Rewrite, _expand, _term_size
+
+        self.nodes_explored = 0
+        self.nodes_pruned = 0
+        self.proof_depth = 0
+        self._index_brain_labels()
+        if start == goal:
+            return []
+
+        growth_limit = max(96, 4 * (_term_size(start) + _term_size(goal)) + 24)
+        frontiers = [
+            [(start, [])],
+            [(goal, [])],
+        ]
+        seen = [{start: []}, {goal: []}]
+        for depth in range(self.max_depth):
+            side = depth % 2
+            other = 1 - side
+            frontier = frontiers[side]
+            heuristic_target = goal if side == 0 else start
+            candidates: dict[Any, list[Any]] = {}
+            for state, path in frontier:
+                for rewrite in _expand(state, rules):
+                    self.nodes_explored += 1
+                    if _term_size(rewrite.after) > growth_limit:
+                        self.nodes_pruned += 1
+                        continue
+                    next_path = [*path, rewrite]
+                    other_path = seen[other].get(rewrite.after)
+                    if other_path is not None:
+                        if side == 0:
+                            forward_path, backward_path = next_path, other_path
+                        else:
+                            forward_path, backward_path = other_path, next_path
+                        joined = list(forward_path)
+                        for reverse_step in reversed(backward_path):
+                            joined.append(Rewrite(
+                                before=reverse_step.after,
+                                after=reverse_step.before,
+                                rule=reverse_step.rule,
+                                substitution=reverse_step.substitution,
+                                position=reverse_step.position,
+                                reverse=not reverse_step.reverse,
+                            ))
+                        self.proof_depth = len(joined)
+                        return joined
+                    if rewrite.after in seen[side] or rewrite.after in candidates:
+                        self.nodes_pruned += 1
+                        continue
+                    candidates[rewrite.after] = next_path
+
+            ranked = sorted(
+                candidates.items(),
+                key=lambda item: (
+                    self.heuristic_score(item[0], heuristic_target)
+                    + 0.03 * len(item[1]),
+                    _term_size(item[0]),
+                ),
+            )
+            if len(ranked) > self.max_beam_width:
+                self.nodes_pruned += len(ranked) - self.max_beam_width
+                ranked = ranked[:self.max_beam_width]
+            if not ranked:
+                frontiers[side] = []
+                if not frontiers[other]:
+                    break
+                continue
+            frontiers[side] = ranked
+            for state, path in ranked:
+                seen[side][state] = path
+        self.nodes_pruned += sum(len(frontier) for frontier in frontiers)
+        return None
+
+    def decompose_goal(self, spec: ProofSpec) -> dict[str, Any]:
+        """Return a structured subgoal tree for conjunctions and induction claims."""
+        try:
+            expression = _parse_expression(spec.goal, spec.variables)
+        except (TypeError, ValueError, sp.SympifyError):
+            expression = None
+        children: list[dict[str, Any]] = []
+        if isinstance(expression, sp.And):
+            children = [
+                {"goal": sp.sstr(part), "kind": "conjunct", "children": []}
+                for part in expression.args
+            ]
+        elif spec.domain == "induction" and re.search(
+            r"\b(?:Sum|S)\s*\(", spec.goal
+        ):
+            children = [
+                {"goal": f"Base case: {spec.goal}", "kind": "base_case", "children": []},
+                {
+                    "goal": f"Inductive step: assume P(n), prove P(n + 1)",
+                    "kind": "inductive_step",
+                    "children": [],
+                },
+            ]
+        return {"goal": spec.goal, "kind": "theorem", "children": children}
 def _sympy_to_z3(
     expression: sp.Expr,
     symbols: dict[sp.Symbol, Any],
@@ -344,6 +521,13 @@ class ProofEngine:
         self._axiom_ids: list[str] = []
         self._lemma_ids: list[str] = []
         self._proof_succeeded = False
+        self.planner = ProofPlanner(brain)
+        self._subgoal_tree: dict[str, Any] | None = None
+        self._plan_stats: dict[str, int] = {
+            "nodes_explored": 0,
+            "nodes_pruned": 0,
+            "proof_depth": 0,
+        }
 
     @property
     def nodes_explored(self) -> int:
@@ -610,6 +794,8 @@ class ProofEngine:
             return self._prove_theory_spec(spec)
         statement = spec.goal
         self._begin_attempt(statement)
+        self._subgoal_tree = self.planner.decompose_goal(spec)
+        self._plan_stats = {"nodes_explored": 0, "nodes_pruned": 0, "proof_depth": 0}
         self.scratchpad.assumptions.extend(spec.assumptions)
         if spec.domain == "induction" and re.search(r"\bSum\s*\(", spec.goal):
             try:
@@ -655,6 +841,59 @@ class ProofEngine:
         except ValueError as error:
             self._new_node(f"Unsupported ProofSpec expression: {error}", "dead", 0)
             return self._finish(statement, spec.mode, False, str(error))
+        if spec.mode == "prove" and isinstance(goal, sp.And):
+            subgoal_specs = [
+                replace(spec, goal=sp.sstr(part))
+                for part in goal.args
+            ]
+            subgoal_results = [self.prove(subgoal) for subgoal in subgoal_specs]
+            self._begin_attempt(statement)
+            for index, (subgoal, subresult) in enumerate(
+                zip(subgoal_specs, subgoal_results), 1
+            ):
+                self._record_transition(
+                    0,
+                    f"Subgoal {index}: {subgoal.goal} "
+                    f"({'verified' if subresult['proven'] else 'not proven'}).",
+                    lambda subresult=subresult: bool(subresult["proven"]),
+                )
+            all_proven = all(item["proven"] for item in subgoal_results)
+            if all_proven:
+                qed = self._qed(
+                    0,
+                    "All conjuncts are independently proven.",
+                    lambda: all(item["proven"] for item in subgoal_results),
+                )
+                all_proven = self.proof_nodes[qed]["status"] == "qed"
+            result = self._finish(
+                statement,
+                spec.mode,
+                all_proven,
+                "All conjunctive subgoals were independently checked."
+                if all_proven else "At least one conjunctive subgoal was not proven.",
+                register_theorem=all_proven,
+            )
+            self._subgoal_tree = {
+                "goal": spec.goal,
+                "kind": "theorem",
+                "children": [
+                    {
+                        "goal": subgoal.goal,
+                        "kind": "verified_subgoal" if subresult["proven"] else "failed_subgoal",
+                        "children": [],
+                    }
+                    for subgoal, subresult in zip(subgoal_specs, subgoal_results)
+                ],
+            }
+            result.update({
+                "proof_spec": spec.to_dict(),
+                "subgoal_tree": self._subgoal_tree,
+                "subgoal_results": subgoal_results,
+                "nodes_explored": sum(
+                    item.get("nodes_explored", 0) for item in subgoal_results
+                ) + len(self.proof_nodes),
+            })
+            return result
 
         for symbol in goal.free_symbols | set().union(
             *(assumption.free_symbols for assumption in assumptions)
@@ -872,6 +1111,75 @@ class ProofEngine:
 
         statement = spec.goal
         self._begin_attempt(statement)
+        self._subgoal_tree = self.planner.decompose_goal(spec)
+        self._plan_stats = {"nodes_explored": 0, "nodes_pruned": 0, "proof_depth": 0}
+        subgoals = self._split_custom_goal(statement)
+        if len(subgoals) > 1:
+            subgoal_results = [
+                self.prove(ProofSpec(
+                    domain=spec.domain,
+                    variables=dict(spec.variables),
+                    assumptions=list(spec.assumptions),
+                    goal=subgoal,
+                    mode=spec.mode,
+                ))
+                for subgoal in subgoals
+            ]
+            self._begin_attempt(statement)
+            for index, (subgoal, subresult) in enumerate(
+                zip(subgoals, subgoal_results), 1
+            ):
+                self._record_transition(
+                    0,
+                    f"Subgoal {index}: {subgoal} "
+                    f"({'verified' if subresult['proven'] else 'not proven'}).",
+                    lambda subresult=subresult: bool(subresult["proven"]),
+                )
+            all_proven = all(result["proven"] for result in subgoal_results)
+            if all_proven:
+                qed = self._qed(
+                    0,
+                    "All independently verified subgoals compose to the requested theorem.",
+                    lambda: all(result["proven"] for result in subgoal_results),
+                )
+                all_proven = self.proof_nodes[qed]["status"] == "qed"
+            result = self._finish(
+                statement,
+                spec.mode,
+                all_proven,
+                "Conjunctive/equality-chain subgoals were proved independently."
+                if all_proven else "At least one decomposed subgoal was not proven.",
+                register_theorem=all_proven,
+            )
+            self._subgoal_tree = {
+                "goal": statement,
+                "kind": "theorem",
+                "children": [
+                    {"goal": subgoal, "kind": "verified_subgoal" if subresult["proven"] else "failed_subgoal",
+                     "children": []}
+                    for subgoal, subresult in zip(subgoals, subgoal_results)
+                ],
+            }
+            planning = [
+                subresult.get("planning", {})
+                for subresult in subgoal_results
+            ]
+            self._plan_stats = {
+                "nodes_explored": sum(item.get("nodes_explored", 0) for item in planning),
+                "nodes_pruned": sum(item.get("nodes_pruned", 0) for item in planning),
+                "proof_depth": sum(item.get("proof_depth", 0) for item in planning),
+            }
+            result.update({
+                "proof_spec": spec.to_dict(),
+                "subgoal_tree": self._subgoal_tree,
+                "planning": {
+                    **self._plan_stats,
+                    "max_beam_width": self.planner.max_beam_width,
+                    "max_depth": self.planner.max_depth,
+                },
+                "subgoal_results": subgoal_results,
+            })
+            return result
         if spec.mode != "prove":
             message = "Custom postulate domains currently support equality proving only."
             self._new_node(message, "dead", 0)
@@ -1003,6 +1311,33 @@ class ProofEngine:
                 "rewrite_path": steps,
                 "symbols": sorted(_variables(_parse_term(lemma_statement.split("=", 1)[0]))),
             })
+            supporting_postulates = {
+                rewrite.rule.name.split(":", 2)[1]
+                if rewrite.rule.name.startswith("postulate_instance:")
+                else rewrite.rule.name
+                for rewrite in lemma_path
+            }
+            axiom_nodes = [
+                self.brain.add_knowledge_node(
+                    f"{spec.domain}: {postulate.name}",
+                    "Axiom",
+                    confidence=1.0,
+                    definition=postulate.statement,
+                )
+                for postulate in postulates
+                if postulate.name in supporting_postulates
+            ]
+            lemma_node = self.brain.add_knowledge_node(
+                f"Lemma: {lemma_statement}",
+                "Theorem",
+                confidence=1.0,
+                related_to=axiom_nodes,
+                definition=f"Verified helper lemma derived from {spec.domain} postulates.",
+            )
+            for axiom_node in axiom_nodes:
+                self.brain.reinforce_synapse(
+                    axiom_node, lemma_node, confidence=1.0, weight=0.6, verified=True
+                )
             lemma_lhs, lemma_rhs = _equation(lemma_statement)
             metavariables = _variables(lemma_lhs) | _variables(lemma_rhs)
             return RewriteRule(
@@ -1020,23 +1355,22 @@ class ProofEngine:
                 postulate for postulate in postulates
                 if postulate.name == "right_inverse"
             )
-            inverse_instance = RewriteRule(
+            rules.append(RewriteRule(
                 name="postulate_instance:right_inverse:inv(x)",
                 statement="e = inv(x)*inv(inv(x))",
                 lhs=right_inverse.rhs,
                 rhs=_instantiate(right_inverse.lhs, {"a": ("inv", "x")}),
                 metavariables=frozenset({"x"}),
                 source="postulate_instance",
-            )
-            rules.append(inverse_instance)
-
+            ))
             double_inverse_statement = "x = e*inv(inv(x))"
-            double_inverse_path = explorer._find_path(
+            double_inverse_path = self.planner.search(
                 _parse_term("x"),
                 _parse_term("e*inv(inv(x))"),
                 rules,
-                max_depth=8,
             )
+            self._plan_stats["nodes_explored"] += self.planner.nodes_explored
+            self._plan_stats["nodes_pruned"] += self.planner.nodes_pruned
             if double_inverse_path is None:
                 raise RuntimeError("Could not derive the double-inverse group lemma.")
             double_inverse_rule = certify_lemma(
@@ -1062,7 +1396,9 @@ class ProofEngine:
             )
             rules.append(left_identity_rule)
 
-        path = explorer._find_path(lhs, rhs, rules, max_depth=14)
+        path = self.planner.search(lhs, rhs, rules)
+        self._plan_stats["nodes_explored"] += self.planner.nodes_explored
+        self._plan_stats["nodes_pruned"] += self.planner.nodes_pruned
         if (
             path is None
             and spec.domain == "group_theory"
@@ -1092,6 +1428,7 @@ class ProofEngine:
                 make_step(target_path[-1].after, "right_inverse", ())
             )
             path = target_path
+            self._plan_stats["proof_depth"] = len(path)
         if path is None:
             message = (
                 f"No rewrite proof found from {_term_text(lhs)} to {_term_text(rhs)} "
@@ -1102,9 +1439,32 @@ class ProofEngine:
             result.update({
                 "proof_spec": spec.to_dict(),
                 "tactics": ["postulate_rewrite_search"],
-                "nodes_explored": max(result["nodes_explored"], explorer.max_rewrites),
+                "planning": {
+                    **self._plan_stats,
+                    "max_beam_width": self.planner.max_beam_width,
+                    "max_depth": self.planner.max_depth,
+                },
             })
             return result
+        self._plan_stats["proof_depth"] = len(path)
+        helper_nodes = [
+            {"goal": rule.statement, "kind": "verified_lemma", "children": []}
+            for rule in rules
+            if rule.source == "lemma" and rule.name in {item.rule.name for item in path}
+        ]
+        rewrite_nodes = [
+            {
+                "goal": f"{_term_text(rewrite.before)} = {_term_text(rewrite.after)}",
+                "kind": "verified_rewrite",
+                "children": [],
+            }
+            for rewrite in path
+        ]
+        self._subgoal_tree = {
+            "goal": statement,
+            "kind": "theorem",
+            "children": [*helper_nodes, *rewrite_nodes],
+        }
 
         proof_steps = [
             {
@@ -1134,6 +1494,12 @@ class ProofEngine:
         )
         result["proof_spec"] = spec.to_dict()
         result["tactics"] = ["postulate_rewrite_search", "lemma_substitution"]
+        result["planning"] = {
+            **self._plan_stats,
+            "max_beam_width": self.planner.max_beam_width,
+            "max_depth": self.planner.max_depth,
+        }
+        result["subgoal_tree"] = self._subgoal_tree
         if not result["proven"]:
             return result
 
@@ -1195,6 +1561,77 @@ class ProofEngine:
             self.brain.save_state(self.snapshot_dir / "brain_state.json")
             export_brain_to_obj(self.brain, self.snapshot_dir / "brain_state.obj")
         return result
+
+    @staticmethod
+    def _split_custom_goal(statement: str) -> list[str]:
+        """Split top-level conjunctions and transitive equality chains safely."""
+        def strip_outer_parentheses(value: str) -> str:
+            value = value.strip()
+            while value.startswith("(") and value.endswith(")"):
+                depth = 0
+                wraps_all = True
+                for position, char in enumerate(value):
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        depth -= 1
+                    if depth == 0 and position != len(value) - 1:
+                        wraps_all = False
+                        break
+                if not wraps_all:
+                    break
+                value = value[1:-1].strip()
+            return value
+
+        conjunction_positions: list[int] = []
+        equalities: list[int] = []
+        depth = 0
+        index = 0
+        while index < len(statement):
+            char = statement[index]
+            if char in "([{":
+                depth += 1
+            elif char in ")]}":
+                depth -= 1
+            elif depth == 0:
+                if statement[index:index + 3].lower() == "and" and (
+                    index == 0 or not statement[index - 1].isalnum()
+                ) and (index + 3 == len(statement) or not statement[index + 3].isalnum()):
+                    conjunction_positions.append(index)
+                elif char == "=" and (
+                    index == 0 or statement[index - 1] not in "<>!="
+                ) and (
+                    index + 1 == len(statement) or statement[index + 1] != "="
+                ):
+                    equalities.append(index)
+            index += 1
+        if conjunction_positions:
+            parts: list[str] = []
+            start = 0
+            for position in conjunction_positions:
+                parts.append(statement[start:position].strip())
+                start = position + 3
+            parts.append(statement[start:].strip())
+            return [
+                subgoal
+                for part in parts
+                for subgoal in ProofEngine._split_custom_goal(
+                    strip_outer_parentheses(part)
+                )
+            ]
+        if len(equalities) > 1:
+            parts = []
+            start = 0
+            for position in equalities:
+                parts.append(statement[start:position].strip())
+                start = position + 1
+            parts.append(statement[start:].strip())
+            return [
+                f"{strip_outer_parentheses(parts[index])} = "
+                f"{strip_outer_parentheses(parts[index + 1])}"
+                for index in range(len(parts) - 1)
+            ]
+        return [strip_outer_parentheses(statement)]
 
     def record_verified_derivation(
         self,
@@ -1587,6 +2024,123 @@ class ProofEngine:
                             "The assumptions and negated goal are Z3-unsatisfiable."
                             if result == z3.unsat else f"Contradiction not established ({result}).")
 
+    def format_long_form_proof(
+        self,
+        result: dict[str, Any],
+        filepath: str | Path | None = None,
+    ) -> str:
+        """Write and return a self-contained Markdown proof report."""
+        spec = result.get("proof_spec", {})
+        domain = spec.get("domain", "unspecified")
+        postulates: list[tuple[str, str]] = []
+        if domain in {"group_theory", "peano_arithmetic", "boolean_lattice"}:
+            from theory_explorer import AXIOM_PACKS
+
+            postulates = AXIOM_PACKS[domain]["postulates"]
+        planning = result.get("planning", self._plan_stats)
+        tree = result.get("subgoal_tree", self._subgoal_tree) or {
+            "goal": result.get("statement", result.get("goal", "Proof goal")),
+            "kind": "theorem",
+            "children": [],
+        }
+        lines = [
+            f"# Formal Proof: {result.get('statement', spec.get('goal', 'Theorem'))}",
+            "",
+            "## Theorem Statement & Domain Postulates",
+            "",
+            f"- **Domain:** `{domain}`",
+            f"- **Status:** {'PROVEN' if result.get('proven') else 'NOT PROVEN'}",
+            f"- **Goal:** `{spec.get('goal', result.get('statement', ''))}`",
+            "",
+        ]
+        if postulates:
+            lines.extend(f"- `{name}`: `{statement}`" for name, statement in postulates)
+        elif spec.get("assumptions"):
+            lines.extend(f"- Assumption: `{assumption}`" for assumption in spec["assumptions"])
+        else:
+            lines.append("- No domain postulates or explicit assumptions were supplied.")
+        lines.extend(["", "## Proof Strategy & Subgoal Tree", ""])
+
+        def append_tree(node: dict[str, Any], depth: int = 0) -> None:
+            prefix = "  " * depth + "- "
+            lines.append(prefix + f"**{node.get('kind', 'subgoal')}:** `{node.get('goal', '')}`")
+            for child in node.get("children", []):
+                append_tree(child, depth + 1)
+
+        append_tree(tree)
+        lines.extend([
+            "",
+            "The planner uses bounded bidirectional best-first rewrite search "
+            f"(beam width {self.planner.max_beam_width}, depth limit "
+            f"{self.planner.max_depth}) and verifies each accepted transition "
+            "against its postulate, lemma, or symbolic checker.",
+            "",
+            "## Detailed Step-by-Step Derivation",
+            "",
+        ])
+        rewrite_path = result.get("rewrite_path", [])
+        if rewrite_path:
+            for index, step in enumerate(rewrite_path, 1):
+                rule = step.get("rule", "verified tactic")
+                source = step.get("source", "verified")
+                reverse = " (used in reverse)" if step.get("reverse") else ""
+                substitution = step.get("substitution", {})
+                lines.append(
+                    f"{index}. Apply **`{rule}`**{reverse} from `{source}`"
+                    f" with substitution `{json.dumps(substitution, sort_keys=True)}`."
+                )
+                lines.append(f"   - Before: `{step.get('before', '')}`")
+                lines.append(f"   - After: `{step.get('after', '')}`")
+                lines.append(
+                    "   - Why valid: the matched term and replacement were checked "
+                    "against the recorded rewrite rule."
+                )
+        elif result.get("subgoal_results"):
+            index = 1
+            for subgoal_index, subresult in enumerate(result["subgoal_results"], 1):
+                lines.append(f"### Subgoal {subgoal_index}")
+                sub_rewrites = subresult.get("rewrite_path", [])
+                if sub_rewrites:
+                    for step in sub_rewrites:
+                        lines.append(
+                            f"{index}. `{step.get('before', '')}` "
+                            f"-- `{step.get('rule', 'verified tactic')}` --> "
+                            f"`{step.get('after', '')}` (individually checked)."
+                        )
+                        index += 1
+                else:
+                    for substep in subresult.get("steps", []):
+                        lines.append(f"{index}. {substep}")
+                        index += 1
+        else:
+            for index, step in enumerate(result.get("steps", []), 1):
+                lines.append(f"{index}. {step}")
+        if result.get("reason"):
+            lines.extend(["", f"**Outcome detail:** {result['reason']}"])
+        lines.extend([
+            "",
+            "## Verification Summary",
+            "",
+            f"- **Planner nodes explored:** {planning.get('nodes_explored', 0)}",
+            f"- **Planner nodes pruned:** {planning.get('nodes_pruned', 0)}",
+            f"- **Proof depth:** {planning.get('proof_depth') or len(rewrite_path)}",
+            f"- **Proof-tree nodes:** {result.get('nodes_explored', 0)}",
+            f"- **Tactics:** {', '.join(result.get('tactics', [])) or 'not reported'}",
+            f"- **Z3 result:** {result.get('solver_result', 'not used')}",
+            "- **Transition checks:** "
+            + (
+                f"{len(rewrite_path)} rewrite steps individually verified."
+                if rewrite_path
+                else "Symbolic verification details are listed above."
+            ),
+            "",
+        ])
+        content = "\n".join(lines)
+        target = Path(filepath) if filepath else self.snapshot_dir / "latest_proof.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return content
+
     def export_proof_3d(self, filepath: str | Path | None = None) -> Path:
         """Export the explored proof tree with distinct solid status markers."""
         target = Path(filepath) if filepath else self.snapshot_dir / "proof_tree.obj"
@@ -1625,8 +2179,37 @@ class ProofEngine:
             base = len(vertices) + 1
             vertices.extend([first, second])
             lines.append(f"l {base} {base + 1}\n")
+        subgoal_comments: list[str] = []
+        if self._subgoal_tree and self._subgoal_tree.get("children"):
+            qed_nodes = [
+                node for node in self.proof_nodes if node["status"] == "qed"
+            ]
+            root = qed_nodes[-1]["position"] if qed_nodes else (0.0, 0.0, 0.0)
+            children = self._subgoal_tree["children"]
+            marker_vertices, marker_faces = PROOF_MARKERS["Valid Proof Path"]
+            for index, child in enumerate(children):
+                offset = (index - (len(children) - 1) / 2.0) * 0.72
+                center = (root[0] + offset, root[1] - 0.9, root[2] + 0.25)
+                base = len(vertices) + 1
+                radius = 0.13
+                vertices.extend(
+                    tuple(center[axis] + radius * point[axis] for axis in range(3))
+                    for point in marker_vertices
+                )
+                groups["Valid Proof Path"].extend(
+                    "f " + " ".join(str(base + vertex - 1) for vertex in face) + "\n"
+                    for face in marker_faces
+                )
+                edge_base = len(vertices) + 1
+                vertices.extend([center, root])
+                lines.append(f"l {edge_base} {edge_base + 1}\n")
+                subgoal_comments.append(
+                    f"# subgoal branch {index + 1}: {child.get('goal', '')}"
+                )
         with target.open("w", encoding="utf-8") as destination:
             destination.write("# Offline ProofEngine 3D search tree\n")
+            for comment in subgoal_comments:
+                destination.write(comment + "\n")
             for node in self.proof_nodes:
                 destination.write(
                     f"# state {node['id']} [{node['status']}]: {node['state']}\n"

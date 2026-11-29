@@ -16,6 +16,7 @@ python agent.py ask "solve x^2 = 4"
 python agent.py curious
 python agent.py invent 1
 python agent.py prove "x**2 - 1 = (x - 1)*(x + 1)"
+python agent.py prove "For Peano numbers a: a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))" --long
 python agent.py prove "x**2 >= 0" --mode inequality
 python agent.py benchmark
 python agent.py explore group_theory --cycles 25
@@ -38,9 +39,13 @@ prompts into a typed `ProofSpec` (`algebra`, `inequality`, `boolean`,
 `number_theory`, or `induction`) before solving. It uses SymPy and multi-theory
 Z3, reports models for falsified claims, keeps proven lemmas in
 `brain_snapshots/lemma_bank.json`, and exports a dedicated proof-search mesh to
-`brain_snapshots/proof_tree.obj`. `python benchmark.py` runs five progressively
-harder proof challenges plus a 12-variable 3-SAT frontier instance, exporting
-one 3D proof graph per tier.
+`brain_snapshots/proof_tree.obj`. Custom postulate domains use a bounded
+bidirectional beam planner with a structural and spatial heuristic; conjuncts
+and equality chains are decomposed into independently checked subgoals. Add
+`--long` to save a detailed Markdown proof to
+`brain_snapshots/latest_proof.md`. `python benchmark.py` runs seven challenges,
+including the 12-variable 3-SAT frontier and a sixteen-step Peano derivation, and
+exports a 3D proof graph per tier.
 
 `agent.py explore [group_theory|boolean_lattice|peano_arithmetic]` performs
 offline equational discovery using only that domain's explicit postulates and
