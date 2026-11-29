@@ -9,7 +9,9 @@ from brain_engine import SpatialBrain
 from export_3d import export_brain_to_obj
 from knowledge_reader import ingest_books
 from math_inventor import MathInventor
+from proof_engine import ProofEngine
 from stem_reasoner import STEMReasoner
+from benchmark import run_benchmark
 
 
 SNAPSHOT_DIR = Path("brain_snapshots")
@@ -33,6 +35,14 @@ def _parser() -> argparse.ArgumentParser:
     curious.add_argument("--top-k", type=int, default=3)
     invent = commands.add_parser("invent", help="run autonomous theorem discovery")
     invent.add_argument("cycles", nargs="?", type=int, default=1)
+    prove = commands.add_parser("prove", help="formally verify a mathematical statement")
+    prove.add_argument("statement", nargs="+")
+    prove.add_argument(
+        "--mode",
+        choices=("auto", "algebra", "induction", "inequality", "contradiction"),
+        default="auto",
+    )
+    commands.add_parser("benchmark", help="run the five-tier offline proof benchmark")
     commands.add_parser("export", help="save JSON, OBJ, and theorem snapshots")
     return parser
 
@@ -74,6 +84,26 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"- {theorem['conjecture']}: {status}")
         brain.save_state(STATE_PATH)
         return 0
+
+    if args.command == "prove":
+        statement = " ".join(args.statement)
+        engine = ProofEngine(brain)
+        result = engine.prove(statement, mode=args.mode)
+        proof_path = engine.export_proof_3d()
+        print(f"Statement: {statement}")
+        for index, step in enumerate(result["steps"], 1):
+            print(f"{index}. {step}")
+        print(
+            f"Result: {'PROVEN' if result['proven'] else 'NOT PROVEN'}; "
+            f"nodes explored: {result['nodes_explored']}; proof graph: {proof_path}"
+        )
+        if result.get("reason"):
+            print(f"Reason: {result['reason']}")
+        return 0 if result["proven"] else 1
+
+    if args.command == "benchmark":
+        results = run_benchmark(brain, SNAPSHOT_DIR)
+        return 0 if all(result["proven"] for result in results) else 1
 
     if args.command == "export":
         brain.save_state(STATE_PATH)

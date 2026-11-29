@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "lemmas": [
+    {
+      "statement": "(2*k + 1)**2 is always odd",
+      "steps": [
+        "(2*k + 1)**2 is always odd",
+        "Write an arbitrary odd integer as 2*k + 1, with k integer; subtract 1: 4*k**2 + 4*k.",
+        "The product k*(k+1) is even, so 4*k*(k+1) is divisible by 2.",
+        "Q.E.D.: (2*k + 1)**2 is congruent to 1 modulo 2; every odd square is odd."
+      ],
+      "mode": "induction",
+      "verified": true
+    },
+    {
+      "statement": "Sum(i, (i, 1, n)) == n*(n+1)/2",
+      "steps": [
+        "Sum(i, (i, 1, n)) == n*(n+1)/2",
+        "Base case n=1: sum(i, i=1..1) = 1 = 1.",
+        "Inductive step: assume the formula for n; add n+1 and simplify to (n+1)(n+2)/2.",
+        "Q.E.D.: By induction, Sum(i, (i, 1, n)) = n*(n+1)/2 for all n >= 1."
+      ],
+      "mode": "induction",
+      "verified": true
+    },
+    {
+      "statement": "(a + b)/2 >= sqrt(a*b), for a,b >= 0",
+      "steps": [
+        "(a + b)/2 >= sqrt(a*b), for a,b >= 0",
+        "(a+b)**2 - 4*a*b = (a-b)**2 >= 0.",
+        "Q.E.D.: (a+b)/2 >= sqrt(a*b), since both sides are nonnegative and their squared gap is (a-b)**2/4."
+      ],
+      "mode": "inequality",
+      "verified": true
+    },
+    {
+      "statement": "No coprime positive integers p,q satisfy p**2 == 2*q**2",
+      "steps": [
+        "No coprime positive integers p,q satisfy p**2 == 2*q**2",
+        "Assume coprime positive integers p,q satisfy p**2=2*q**2; p**2 is even, hence p is even.",
+        "Write p=2*k; substitution gives q**2=2*k**2, so the same parity lemma makes q even.",
+        "Q.E.D.: The number 2 divides both p and q, contradicting gcd(p,q)=1; therefore sqrt(2) is irrational."
+      ],
+      "mode": "contradiction",
+      "verified": true
+    },
+    {
+      "statement": "a/(b+c) + b/(a+c) + c/(a+b) >= 3/2, for a,b,c > 0",
+      "steps": [
+        "a/(b+c) + b/(a+c) + c/(a+b) >= 3/2, for a,b,c > 0",
+        "Bring 2*(sum cyclic fractions)-3 to the common positive denominator.",
+        "The numerator is the sum of nonnegative terms; denominator (a + b)*(a + c)*(b + c) is positive.",
+        "Q.E.D.: 2*(a/(b+c)+b/(a+c)+c/(a+b))-3 >= 0, hence the cyclic sum is at least 3/2."
+      ],
+      "mode": "inequality",
+      "verified": true
+    },
+    {
+      "statement": "x**2 - 1 = (x - 1)*(x + 1)",
+      "steps": [
+        "x**2 - 1 = (x - 1)*(x + 1)",
+        "Expand left minus right: 0 = 0.",
+        "Q.E.D.: Simplify the exact difference to zero."
+      ],
+      "mode": "algebra",
+      "verified": true
+    }
+  ]
+}

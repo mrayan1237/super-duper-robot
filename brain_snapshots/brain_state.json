@@ -9,7 +9,7 @@
   "seed": null,
   "step_count": 504,
   "total_spikes": 46984,
-  "new_synapses_grown": 14090,
+  "new_synapses_grown": 14100,
   "synapses_pruned": 19,
   "previous_spikes": [
     "n0000",
@@ -134,7 +134,7 @@
   "ingested_files": {
     "sample_stem.md": "8f00b0441f92f0d459a909f8ff05644b66aaf33caef880a8d018c18f88a40678"
   },
-  "next_knowledge_id": 135,
+  "next_knowledge_id": 146,
   "input_neurons": [
     "n0000",
     "n0001",
@@ -5311,6 +5311,226 @@
       "leak_rate": 0.15,
       "last_spike_step": -3,
       "definition": "(n) + 0 + (n)*0 = n; expand(lhs - rhs) = 0; simplify(...) = 0. Interestingness score: 3.000"
+    },
+    {
+      "id": "k000135",
+      "label": "Axiom: integer parity and consecutive-product divisibility",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        8.240577156295858,
+        6.642834429875718,
+        2.168677543107206
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "For integer k, k(k+1) is even; an odd integer has form 2k+1."
+    },
+    {
+      "id": "k000136",
+      "label": "Theorem: (2*k + 1)**2 is always odd",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.936369571340697,
+        6.7802285076215245,
+        2.1856501810985063
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified symbolic parity identity and integer divisibility."
+    },
+    {
+      "id": "k000137",
+      "label": "Axiom: finite-sum successor rule",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        0.3998754545016081,
+        8.53497995759035,
+        3.7001902619533222
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Sum(i, i=1..n+1) = Sum(i, i=1..n) + (n+1)."
+    },
+    {
+      "id": "k000138",
+      "label": "Theorem: Sum(i, (i, 1, n)) == n*(n+1)/2",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        0.502293933631912,
+        8.340753790496747,
+        4.027681035042027
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Base case and inductive successor algebra verified exactly."
+    },
+    {
+      "id": "k000139",
+      "label": "Axiom: nonnegative real square is nonnegative",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.828388101343206,
+        8.287426703902579,
+        8.600959205664202
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "For every real x, x**2 >= 0."
+    },
+    {
+      "id": "k000140",
+      "label": "Theorem: (a + b)/2 >= sqrt(a*b), for a,b >= 0",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.9055630573698386,
+        7.88437036062106,
+        8.275285190438458
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Exact square-gap certificate; Z3 proved its squared inequality under a,b >= 0."
+    },
+    {
+      "id": "k000141",
+      "label": "Axiom: coprime integers are not both even",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        8.811065976557705,
+        8.931560974255795,
+        6.571866103181572
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "If p and q are both divisible by 2, gcd(p,q) >= 2."
+    },
+    {
+      "id": "k000142",
+      "label": "Theorem: No coprime positive integers p,q satisfy p**2 == 2*q**2",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        9.17486546997995,
+        8.89434740514175,
+        6.521004527660863
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Infinite descent/parity contradiction verified by exact integer algebra."
+    },
+    {
+      "id": "k000143",
+      "label": "Axiom: sum of real squares is nonnegative",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        6.741763774436888,
+        6.544050534215002,
+        2.694044114909364
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "For real x,y,z, x**2+y**2+z**2 >= 0."
+    },
+    {
+      "id": "k000144",
+      "label": "Theorem: a/(b+c) + b/(a+c) + c/(a+b) >= 3/2, for a,b,c > 0",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        6.955278509744655,
+        6.408938748090577,
+        3.1891910700102852
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Exact common-denominator sum-of-squares proof."
+    },
+    {
+      "id": "k000145",
+      "label": "Theorem: x**2 - 1 = (x - 1)*(x + 1)",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        0.1468863721184821,
+        8.349784050770156,
+        7.194318110840189
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "SymPy simplified the exact difference to zero."
     }
   ],
   "synapses": [
@@ -134233,6 +134453,96 @@
     {
       "source": "k000134",
       "target": "k000104",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000135",
+      "target": "k000136",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000136",
+      "target": "k000135",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000137",
+      "target": "k000138",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000138",
+      "target": "k000137",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000139",
+      "target": "k000140",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000140",
+      "target": "k000139",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000141",
+      "target": "k000142",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000142",
+      "target": "k000141",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000143",
+      "target": "k000144",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000144",
+      "target": "k000143",
       "weight": 0.2,
       "confidence": 1.0,
       "source_count": 1,

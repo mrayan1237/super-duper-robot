@@ -15,6 +15,9 @@ python agent.py ingest
 python agent.py ask "solve x^2 = 4"
 python agent.py curious
 python agent.py invent 1
+python agent.py prove "x**2 - 1 = (x - 1)*(x + 1)"
+python agent.py prove "x**2 >= 0" --mode inequality
+python agent.py benchmark
 python agent.py export
 ```
 
@@ -27,3 +30,8 @@ written by the original version. Export writes the JSON state, solid Wavefront
 mesh `brain_snapshots/brain_state.obj`, and theorem log
 `brain_snapshots/discovered_theorems.md`. The daily GitHub Actions workflow
 ingests local books, runs an invention cycle, and commits updated snapshots.
+
+The offline proof engine uses SymPy and Z3, keeps proven lemmas in
+`brain_snapshots/lemma_bank.json`, and exports a dedicated proof-search mesh to
+`brain_snapshots/proof_tree.obj`. `python benchmark.py` runs five progressively
+harder proof challenges and exports one 3D proof graph per tier.

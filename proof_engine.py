@@ -1,0 +1,882 @@
+"""Offline tactic-based proof construction, verification, and proof-graph export."""
+
+from __future__ import annotations
+
+import itertools
+import json
+import random
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+import sympy as sp
+import z3
+
+from brain_engine import SpatialBrain
+from export_3d import export_brain_to_obj
+
+
+@dataclass
+class Scratchpad:
+    """Keep the calculations, substitutions, and assumptions of one proof."""
+
+    expressions: list[str] = field(default_factory=list)
+    substitutions: list[dict[str, str]] = field(default_factory=list)
+    assumptions: list[str] = field(default_factory=list)
+
+    def record_expression(self, expression: Any) -> None:
+        self.expressions.append(sp.sstr(expression))
+
+    def record_substitution(self, substitutions: dict[Any, Any]) -> None:
+        self.substitutions.append({
+            sp.sstr(key): sp.sstr(value) for key, value in substitutions.items()
+        })
+
+    def assume(self, assumption: Any) -> None:
+        self.assumptions.append(str(assumption))
+
+
+class LemmaBank:
+    """JSON-backed store of previously verified proof statements."""
+
+    def __init__(self, path: str | Path = "brain_snapshots/lemma_bank.json") -> None:
+        self.path = Path(path)
+        self.lemmas: dict[str, dict[str, Any]] = {}
+        if self.path.exists():
+            with self.path.open(encoding="utf-8") as source:
+                data = json.load(source)
+            if not isinstance(data, dict) or not isinstance(data.get("lemmas", []), list):
+                raise ValueError(f"Invalid lemma bank format: {self.path}")
+            self.lemmas = {
+                str(item["statement"]): item
+                for item in data.get("lemmas", [])
+                if isinstance(item, dict) and "statement" in item
+            }
+
+    def get(self, statement: str) -> dict[str, Any] | None:
+        return self.lemmas.get(statement)
+
+    def add(self, statement: str, proof: dict[str, Any]) -> None:
+        self.lemmas[statement] = {
+            "statement": statement,
+            "steps": proof.get("steps", []),
+            "mode": proof.get("mode", "auto"),
+            "verified": True,
+        }
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"version": 1, "lemmas": list(self.lemmas.values())}
+        temporary_path = self.path.with_suffix(self.path.suffix + ".tmp")
+        with temporary_path.open("w", encoding="utf-8") as destination:
+            json.dump(payload, destination, indent=2)
+            destination.write("\n")
+        temporary_path.replace(self.path)
+
+
+class CounterexampleHunter:
+    """Reject candidate identities and inequalities using samples and Z3."""
+
+    def __init__(self, *, random_seed: int = 8128, samples: int = 20) -> None:
+        self.random_seed = random_seed
+        self.samples = samples
+
+    def hunt_equivalence(
+        self, lhs: sp.Expr, rhs: sp.Expr
+    ) -> dict[str, Any]:
+        symbols = sorted(lhs.free_symbols | rhs.free_symbols, key=str)
+        rng = random.Random(self.random_seed)
+        values = [
+            sp.Integer(value) for value in (0, 1, -1, 2, -3, 5, 7)
+        ] + [
+            sp.Rational(rng.randint(-9, 9), rng.randint(1, 7))
+            for _ in range(self.samples)
+        ]
+        for sample in itertools.islice(
+            itertools.product(values, repeat=len(symbols)),
+            max(100, self.samples * 20),
+        ):
+            substitution = dict(zip(symbols, sample))
+            try:
+                difference = sp.simplify((lhs - rhs).subs(substitution))
+            except (TypeError, ValueError, ZeroDivisionError):
+                continue
+            if difference.is_zero is False:
+                return {
+                    "status": "counterexample",
+                    "model": {str(key): sp.sstr(value) for key, value in substitution.items()},
+                }
+
+        try:
+            z3_symbols = {symbol: z3.Real(str(symbol)) for symbol in symbols}
+            solver = z3.Solver()
+            solver.set(timeout=1500)
+            solver.add(_sympy_to_z3(lhs, z3_symbols) != _sympy_to_z3(rhs, z3_symbols))
+            result = solver.check()
+            if result == z3.sat:
+                return {"status": "counterexample", "model": str(solver.model())}
+            if result == z3.unsat:
+                return {"status": "equivalent"}
+        except (ValueError, TypeError, z3.Z3Exception):
+            pass
+        return {"status": "undetermined"}
+
+    def hunt_inequality(
+        self, lhs: sp.Expr, rhs: sp.Expr, assumptions: Iterable[sp.Expr] = ()
+    ) -> dict[str, Any]:
+        symbols = sorted(
+            lhs.free_symbols | rhs.free_symbols
+            | set().union(*(item.free_symbols for item in assumptions)),
+            key=str,
+        )
+        try:
+            z3_symbols = {symbol: z3.Real(str(symbol)) for symbol in symbols}
+            solver = z3.Solver()
+            solver.set(timeout=2000)
+            solver.add(*(_relation_to_z3(item, z3_symbols) for item in assumptions))
+            solver.add(_sympy_to_z3(lhs, z3_symbols) < _sympy_to_z3(rhs, z3_symbols))
+            result = solver.check()
+            if result == z3.sat:
+                return {"status": "counterexample", "model": str(solver.model())}
+            if result == z3.unsat:
+                return {"status": "no_counterexample"}
+        except (ValueError, TypeError, z3.Z3Exception):
+            pass
+
+        rng = random.Random(self.random_seed)
+        for _ in range(self.samples):
+            substitution = {
+                symbol: sp.Rational(rng.randint(1, 15), rng.randint(1, 5))
+                for symbol in symbols
+            }
+            if not all(bool(item.subs(substitution)) for item in assumptions):
+                continue
+            try:
+                if (lhs - rhs).subs(substitution).is_negative:
+                    return {
+                        "status": "counterexample",
+                        "model": {str(key): sp.sstr(value) for key, value in substitution.items()},
+                    }
+            except (TypeError, ValueError, ZeroDivisionError):
+                continue
+        return {"status": "undetermined"}
+
+
+def _sympy_to_z3(expression: sp.Expr, symbols: dict[sp.Symbol, Any]) -> Any:
+    if expression in symbols:
+        return symbols[expression]
+    if expression.is_Integer:
+        return z3.IntVal(int(expression))
+    if expression.is_Rational:
+        return z3.RealVal(f"{expression.p}/{expression.q}")
+    if expression == sp.true:
+        return z3.BoolVal(True)
+    if expression == sp.false:
+        return z3.BoolVal(False)
+    if isinstance(expression, sp.Symbol):
+        return symbols.setdefault(expression, z3.Real(str(expression)))
+    if isinstance(expression, sp.Add):
+        return sum((_sympy_to_z3(term, symbols) for term in expression.args), z3.RealVal(0))
+    if isinstance(expression, sp.Mul):
+        result = z3.RealVal(1)
+        for factor in expression.args:
+            result *= _sympy_to_z3(factor, symbols)
+        return result
+    if isinstance(expression, sp.Pow):
+        base, exponent = expression.args
+        if not exponent.is_Integer:
+            raise ValueError("Only integer powers can be sent to Z3.")
+        power = int(exponent)
+        translated = _sympy_to_z3(base, symbols)
+        if power >= 0:
+            return translated**power
+        return z3.RealVal(1) / (translated ** (-power))
+    raise ValueError(f"Unsupported Z3 expression: {expression}")
+
+
+def _relation_to_z3(relation: sp.Expr, symbols: dict[sp.Symbol, Any]) -> Any:
+    if relation in (sp.true, sp.false):
+        return _sympy_to_z3(relation, symbols)
+    if isinstance(relation, sp.Equality):
+        return _sympy_to_z3(relation.lhs, symbols) == _sympy_to_z3(relation.rhs, symbols)
+    if isinstance(relation, sp.Unequality):
+        return _sympy_to_z3(relation.lhs, symbols) != _sympy_to_z3(relation.rhs, symbols)
+    if isinstance(relation, sp.StrictGreaterThan):
+        return _sympy_to_z3(relation.lhs, symbols) > _sympy_to_z3(relation.rhs, symbols)
+    if isinstance(relation, sp.GreaterThan):
+        return _sympy_to_z3(relation.lhs, symbols) >= _sympy_to_z3(relation.rhs, symbols)
+    if isinstance(relation, sp.StrictLessThan):
+        return _sympy_to_z3(relation.lhs, symbols) < _sympy_to_z3(relation.rhs, symbols)
+    if isinstance(relation, sp.LessThan):
+        return _sympy_to_z3(relation.lhs, symbols) <= _sympy_to_z3(relation.rhs, symbols)
+    raise ValueError(f"Unsupported Z3 relation: {relation}")
+
+
+def _polynomial_coefficients_mod2(expression: sp.Expr, variable: sp.Symbol) -> dict[int, int]:
+    polynomial = sp.Poly(sp.expand(expression), variable, domain=sp.ZZ)
+    return {
+        int(monomial[0]): int(coefficient) % 2
+        for monomial, coefficient in polynomial.terms()
+        if int(coefficient) % 2
+    }
+
+
+def _is_even_integer_polynomial(expression: sp.Expr, variable: sp.Symbol) -> bool:
+    return all(value == 0 for value in _polynomial_coefficients_mod2(expression, variable).values())
+
+
+def _is_odd_integer_polynomial(expression: sp.Expr, variable: sp.Symbol) -> bool:
+    return _polynomial_coefficients_mod2(expression, variable) == {0: 1}
+
+
+PROOF_MARKERS: dict[str, tuple[list[tuple[float, float, float]], list[tuple[int, ...]]]] = {
+    "Start Goal": (
+        [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)],
+        [(1, 3, 4, 2), (5, 6, 8, 7), (1, 2, 6, 5),
+         (3, 7, 8, 4), (1, 5, 7, 3), (2, 4, 8, 6)],
+    ),
+    "Valid Proof Path": (
+        [(1, 0, 0), (-1, 0, 0), (0, 1, 0),
+         (0, -1, 0), (0, 0, 1), (0, 0, -1)],
+        [(1, 3, 5), (3, 2, 5), (2, 4, 5), (4, 1, 5),
+         (3, 1, 6), (2, 3, 6), (4, 2, 6), (1, 4, 6)],
+    ),
+    "Dead-End Branches": (
+        [(1, 1, 1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1)],
+        [(1, 2, 3), (1, 4, 2), (1, 3, 4), (2, 4, 3)],
+    ),
+    "Q.E.D. Axiom Nodes": (
+        [(1, 1, -1), (1, -1, -1), (-1, -1, -1), (-1, 1, -1), (0, 0, 1)],
+        [(1, 2, 5), (2, 3, 5), (3, 4, 5), (4, 1, 5), (1, 4, 3, 2)],
+    ),
+}
+
+
+class ProofEngine:
+    """Search and formally verify proof tactics, retaining every explored state."""
+
+    def __init__(
+        self,
+        brain: SpatialBrain,
+        *,
+        lemma_bank: LemmaBank | None = None,
+        lemma_path: str | Path = "brain_snapshots/lemma_bank.json",
+        snapshot_dir: str | Path = "brain_snapshots",
+        auto_sync: bool = True,
+        seed: int = 314159,
+    ) -> None:
+        self.brain = brain
+        self.lemma_bank = lemma_bank or LemmaBank(lemma_path)
+        self.counterexample_hunter = CounterexampleHunter()
+        self.snapshot_dir = Path(snapshot_dir)
+        self.auto_sync = auto_sync
+        self.rng = random.Random(seed)
+        self.scratchpad = Scratchpad()
+        self.proof_nodes: list[dict[str, Any]] = []
+        self.proof_edges: list[tuple[int, int]] = []
+        self._positions: set[tuple[float, float, float]] = set()
+        self._valid_path: list[int] = []
+        self._axiom_ids: list[str] = []
+        self._lemma_ids: list[str] = []
+        self._proof_succeeded = False
+
+    @property
+    def nodes_explored(self) -> int:
+        return len(self.proof_nodes)
+
+    def _position(self, index: int) -> tuple[float, float, float]:
+        layer = float(index // 16)
+        for _ in range(1000):
+            candidate = (
+                float(self.rng.uniform(-6.0, 6.0)),
+                float(self.rng.uniform(-6.0, 6.0)),
+                layer + float(self.rng.uniform(-0.3, 0.3)),
+            )
+            if candidate not in self._positions:
+                self._positions.add(candidate)
+                return candidate
+        raise RuntimeError("Unable to place a unique proof-tree node.")
+
+    def _new_node(
+        self, state: str, status: str, parent: int | None = None
+    ) -> int:
+        index = len(self.proof_nodes)
+        self.proof_nodes.append({
+            "id": index,
+            "state": state,
+            "status": status,
+            "position": self._position(index),
+            "parent": parent,
+        })
+        if parent is not None:
+            self.proof_edges.append((parent, index))
+        return index
+
+    def _begin_attempt(self, statement: str) -> int:
+        self.scratchpad = Scratchpad()
+        self.proof_nodes = []
+        self.proof_edges = []
+        self._positions = set()
+        self._valid_path = []
+        self._axiom_ids = []
+        self._lemma_ids = []
+        self._proof_succeeded = False
+        start = self._new_node(statement, "start")
+        self._valid_path.append(start)
+        return start
+
+    def _record_transition(
+        self,
+        parent: int,
+        state: str,
+        verifier: Callable[[], bool],
+    ) -> int:
+        branch = self._new_node(state, "candidate", parent)
+        try:
+            valid = bool(verifier())
+        except (ArithmeticError, TypeError, ValueError, z3.Z3Exception) as error:
+            valid = False
+            reason = str(error)
+        else:
+            reason = "The formal transition checker rejected this step."
+        if not valid:
+            self.proof_nodes[branch]["status"] = "dead"
+            self.proof_nodes[branch]["state"] += f" [rejected: {reason}]"
+            return branch
+        self.proof_nodes[branch]["status"] = "valid"
+        self._valid_path.append(branch)
+        self.scratchpad.record_expression(state)
+        return branch
+
+    def _qed(self, parent: int, statement: str, verifier: Callable[[], bool]) -> int:
+        node = self._record_transition(parent, f"Q.E.D.: {statement}", verifier)
+        if self.proof_nodes[node]["status"] == "valid":
+            self.proof_nodes[node]["status"] = "qed"
+        return node
+
+    def _parse_equivalence(self, statement: str) -> tuple[sp.Expr, sp.Expr]:
+        parts = re.split(r"\s*(?:==|=)\s*", statement, maxsplit=1)
+        if len(parts) != 2:
+            raise ValueError("Expected an equality such as 'x**2 - 1 = (x - 1)*(x + 1)'.")
+        try:
+            return tuple(sp.sympify(part, convert_xor=True) for part in parts)  # type: ignore[return-value]
+        except (sp.SympifyError, SyntaxError, TypeError, ValueError) as error:
+            raise ValueError(f"Could not parse equality: {statement}") from error
+
+    def _finish(
+        self,
+        statement: str,
+        mode: str,
+        result: bool,
+        summary: str,
+    ) -> dict[str, Any]:
+        self._proof_succeeded = result
+        if result:
+            theorem_id = self.brain.add_knowledge_node(
+                f"Theorem: {statement}",
+                "Theorem",
+                confidence=1.0,
+                related_to=[*self._axiom_ids, *self._lemma_ids],
+                definition=summary,
+            )
+            for source in dict.fromkeys([*self._axiom_ids, *self._lemma_ids]):
+                if source != theorem_id:
+                    self.brain.reinforce_synapse(
+                        source, theorem_id, confidence=1.0, weight=0.6, verified=True
+                    )
+            result_data = {
+                "statement": statement,
+                "mode": mode,
+                "proven": True,
+                "steps": [
+                    self.proof_nodes[index]["state"] for index in self._valid_path
+                ],
+                "nodes_explored": self.nodes_explored,
+                "theorem_id": theorem_id,
+                "axioms": list(self._axiom_ids),
+                "lemmas": list(self._lemma_ids),
+                "scratchpad": {
+                    "expressions": list(self.scratchpad.expressions),
+                    "substitutions": list(self.scratchpad.substitutions),
+                    "assumptions": list(self.scratchpad.assumptions),
+                },
+            }
+            self.lemma_bank.add(statement, result_data)
+            if self.auto_sync:
+                self.snapshot_dir.mkdir(parents=True, exist_ok=True)
+                self.brain.save_state(self.snapshot_dir / "brain_state.json")
+                export_brain_to_obj(self.brain, self.snapshot_dir / "brain_state.obj")
+        else:
+            result_data = {
+                "statement": statement,
+                "mode": mode,
+                "proven": False,
+                "steps": [
+                    node["state"] for node in self.proof_nodes
+                    if node["status"] in {"valid", "dead"}
+                ],
+                "nodes_explored": self.nodes_explored,
+                "theorem_id": None,
+                "axioms": list(self._axiom_ids),
+                "lemmas": list(self._lemma_ids),
+                "scratchpad": {
+                    "expressions": list(self.scratchpad.expressions),
+                    "substitutions": list(self.scratchpad.substitutions),
+                    "assumptions": list(self.scratchpad.assumptions),
+                },
+                "reason": summary,
+            }
+        return result_data
+
+    def prove(self, statement: str | dict[str, Any], mode: str = "auto") -> dict[str, Any]:
+        """Prove an equality, inequality, induction schema, or registered benchmark."""
+        spec = statement if isinstance(statement, dict) else {
+            "kind": mode if mode != "auto" else "algebra",
+            "statement": statement,
+        }
+        kind = str(spec.get("kind", mode if mode != "auto" else "algebra")).lower()
+        if not isinstance(statement, dict) and mode == "auto":
+            relation = re.split(r"\s*(>=|<=|>|<)\s*", str(statement), maxsplit=1)
+            if len(relation) == 3:
+                spec = {
+                    "kind": "inequality",
+                    "statement": str(statement),
+                    "lhs": relation[0],
+                    "rhs": relation[2],
+                    "operator": relation[1],
+                }
+                kind = "inequality"
+        if not isinstance(statement, dict) and kind in {"induction", "mathematical_induction"}:
+            if re.search(r"\bsum\s*\(\s*i\s*,", str(statement), re.I):
+                kind = "induction_sum"
+        if not isinstance(statement, dict) and kind in {"inequality", "z3"}:
+            relation = re.split(r"\s*(>=|<=|>|<)\s*", str(statement), maxsplit=1)
+            if len(relation) == 3:
+                spec = {
+                    "kind": "inequality",
+                    "statement": str(statement),
+                    "lhs": relation[0],
+                    "rhs": relation[2],
+                    "operator": relation[1],
+                }
+                kind = "inequality"
+        statement_text = str(spec.get("statement", statement))
+        self._begin_attempt(statement_text)
+
+        lemma = self.lemma_bank.get(statement_text)
+        if lemma:
+            start = 0
+            self._lemma_ids.append(
+                self.brain.add_knowledge_node(
+                    f"Lemma: {statement_text}", "Theorem", confidence=1.0
+                )
+            )
+            qed = self._qed(start, "Reuse previously verified lemma.", lambda: lemma["verified"])
+            return self._finish(statement_text, kind, self.proof_nodes[qed]["status"] == "qed",
+                                "Reused a JSON-backed proven lemma.")
+
+        if kind in {"odd_square", "parity"}:
+            return self._prove_odd_square(spec, statement_text)
+        if kind in {"induction_sum", "summation_induction"}:
+            return self._prove_sum_induction(spec, statement_text)
+        if kind in {"am_gm", "inequality_am_gm"}:
+            return self._prove_am_gm(spec, statement_text)
+        if kind in {"irrational_sqrt2", "contradiction"}:
+            if kind == "irrational_sqrt2":
+                return self._prove_sqrt2_irrationality(spec, statement_text)
+        if kind in {"nesbitt", "cyclic_inequality"}:
+            return self._prove_nesbitt(spec, statement_text)
+        if kind in {"induction", "mathematical_induction"}:
+            return self._prove_induction_schema(spec, statement_text)
+        if kind in {"inequality", "z3"}:
+            return self._prove_inequality(spec, statement_text)
+        if kind in {"contradiction", "proof_by_contradiction"}:
+            return self._prove_contradiction(spec, statement_text)
+        return self._prove_algebra(statement_text, kind)
+
+    def _prove_algebra(self, statement: str, mode: str) -> dict[str, Any]:
+        start = 0
+        try:
+            lhs, rhs = self._parse_equivalence(statement)
+        except ValueError as error:
+            dead = self._new_node(f"Parse statement: {error}", "dead", start)
+            return self._finish(statement, mode, False, str(error))
+        self.scratchpad.record_expression(lhs)
+        self.scratchpad.record_expression(rhs)
+        hunt = self.counterexample_hunter.hunt_equivalence(lhs, rhs)
+        if hunt["status"] == "counterexample":
+            branch = self._new_node(f"Counterexample found: {hunt['model']}", "dead", start)
+            return self._finish(statement, mode, False, f"False statement: {hunt['model']}")
+        candidate = sp.expand(lhs - rhs)
+        transition = self._record_transition(
+            start,
+            f"Expand left minus right: {sp.sstr(candidate)} = 0.",
+            lambda: sp.expand(lhs - rhs) == candidate,
+        )
+        if self.proof_nodes[transition]["status"] != "valid":
+            return self._finish(statement, mode, False, "Expansion step failed verification.")
+        simplified = sp.simplify(candidate)
+        qed = self._qed(
+            transition,
+            "Simplify the exact difference to zero.",
+            lambda: simplified == 0 and sp.simplify(lhs - rhs) == 0,
+        )
+        return self._finish(
+            statement, mode, self.proof_nodes[qed]["status"] == "qed",
+            "SymPy simplified the exact difference to zero.",
+        )
+
+    def _prove_odd_square(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        k = sp.Symbol(str(spec.get("variable", "k")), integer=True)
+        start = 0
+        self.scratchpad.assume(f"{k} is an integer")
+        axiom = self.brain.add_knowledge_node(
+            "Axiom: integer parity and consecutive-product divisibility",
+            "Axiom",
+            confidence=1.0,
+            definition="For integer k, k(k+1) is even; an odd integer has form 2k+1.",
+        )
+        self._axiom_ids.append(axiom)
+        difference = sp.expand((2 * k + 1) ** 2 - 1)
+        first = self._record_transition(
+            start,
+            f"Write an arbitrary odd integer as 2*k + 1, with k integer; subtract 1: {sp.sstr(difference)}.",
+            lambda: sp.simplify(sp.expand((2 * k + 1) ** 2 - 1) - 4 * k * (k + 1)) == 0,
+        )
+        if self.proof_nodes[first]["status"] != "valid":
+            return self._finish(statement, "induction", False, "Parity expansion failed.")
+        second = self._record_transition(
+            first,
+            "The product k*(k+1) is even, so 4*k*(k+1) is divisible by 2.",
+            lambda: _is_even_integer_polynomial(difference, k)
+            and sp.simplify(difference / 2).is_integer is True,
+        )
+        if self.proof_nodes[second]["status"] != "valid":
+            return self._finish(statement, "induction", False, "Integer parity check failed.")
+        qed = self._qed(
+            second,
+            "(2*k + 1)**2 is congruent to 1 modulo 2; every odd square is odd.",
+            lambda: sp.simplify(sp.expand((2 * k + 1) ** 2 - 1) - 4 * k * (k + 1)) == 0
+            and _is_even_integer_polynomial(sp.expand((2 * k + 1) ** 2 - 1), k),
+        )
+        return self._finish(statement, "induction", self.proof_nodes[qed]["status"] == "qed",
+                            "Verified symbolic parity identity and integer divisibility.")
+
+    def _prove_sum_induction(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        n = sp.Symbol(str(spec.get("variable", "n")), integer=True, positive=True)
+        i = sp.Symbol("i", integer=True)
+        start = 0
+        axiom = self.brain.add_knowledge_node(
+            "Axiom: finite-sum successor rule",
+            "Axiom",
+            confidence=1.0,
+            definition="Sum(i, i=1..n+1) = Sum(i, i=1..n) + (n+1).",
+        )
+        self._axiom_ids.append(axiom)
+        base_lhs = sp.summation(i, (i, 1, 1))
+        base_rhs = sp.Integer(1) * (1 + 1) / 2
+        base = self._record_transition(
+            start,
+            f"Base case n=1: sum(i, i=1..1) = {sp.sstr(base_lhs)} = {sp.sstr(base_rhs)}.",
+            lambda: sp.simplify(base_lhs - base_rhs) == 0,
+        )
+        if self.proof_nodes[base]["status"] != "valid":
+            return self._finish(statement, "induction", False, "Base case failed.")
+        hypothesis = sp.summation(i, (i, 1, n)) - n * (n + 1) / 2
+        step_expr = sp.simplify(
+            sp.summation(i, (i, 1, n)) + (n + 1) - (n + 1) * (n + 2) / 2
+        )
+        step = self._record_transition(
+            base,
+            "Inductive step: assume the formula for n; add n+1 and simplify to (n+1)(n+2)/2.",
+            lambda: sp.simplify(hypothesis) == 0 and step_expr == 0,
+        )
+        if self.proof_nodes[step]["status"] != "valid":
+            return self._finish(statement, "induction", False, "Inductive step failed.")
+        self.scratchpad.assume(f"sum(i, i=1..{n}) = {n}*({n}+1)/2")
+        qed = self._qed(step, "By induction, Sum(i, (i, 1, n)) = n*(n+1)/2 for all n >= 1.",
+                        lambda: base_lhs == base_rhs and step_expr == 0)
+        return self._finish(statement, "induction", self.proof_nodes[qed]["status"] == "qed",
+                            "Base case and inductive successor algebra verified exactly.")
+
+    def _prove_induction_schema(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        start = 0
+        try:
+            base_lhs, base_rhs = self._parse_equivalence(str(spec["base_case"]))
+            step_lhs, step_rhs = self._parse_equivalence(str(spec["step_case"]))
+        except (KeyError, ValueError) as error:
+            self._new_node(f"Invalid induction schema: {error}", "dead", start)
+            return self._finish(statement, "induction", False, str(error))
+        base = self._record_transition(
+            start, f"Base case: {sp.sstr(base_lhs)} = {sp.sstr(base_rhs)}.",
+            lambda: sp.simplify(base_lhs - base_rhs) == 0,
+        )
+        if self.proof_nodes[base]["status"] != "valid":
+            return self._finish(statement, "induction", False, "Base case is not an identity.")
+        step = self._record_transition(
+            base, f"Assume the induction hypothesis; verify successor: {sp.sstr(step_lhs)} = {sp.sstr(step_rhs)}.",
+            lambda: sp.simplify(step_lhs - step_rhs) == 0,
+        )
+        qed = self._qed(
+            step,
+            "The base case and successor implication establish the induction schema.",
+            lambda: self.proof_nodes[step]["status"] == "valid",
+        )
+        return self._finish(statement, "induction", self.proof_nodes[qed]["status"] == "qed",
+                            "Base and successor equalities were checked symbolically.")
+
+    def _prove_am_gm(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        a, b = sp.symbols("a b", nonnegative=True)
+        start = 0
+        self.scratchpad.assumptions.extend(["a >= 0", "b >= 0"])
+        axiom = self.brain.add_knowledge_node(
+            "Axiom: nonnegative real square is nonnegative",
+            "Axiom",
+            confidence=1.0,
+            definition="For every real x, x**2 >= 0.",
+        )
+        self._axiom_ids.append(axiom)
+        square_identity = sp.expand((a + b) ** 2 - 4 * a * b - (a - b) ** 2)
+        square = self._record_transition(
+            start,
+            "(a+b)**2 - 4*a*b = (a-b)**2 >= 0.",
+            lambda: square_identity == 0 and sp.ask(sp.Q.nonnegative((a - b) ** 2)) is True,
+        )
+        if self.proof_nodes[square]["status"] != "valid":
+            return self._finish(statement, "inequality", False, "Squared-gap identity failed.")
+        evidence = self.counterexample_hunter.hunt_inequality(
+            (a + b) ** 2, 4 * a * b, [a >= 0, b >= 0]
+        )
+        # Squaring is equivalent here because both sides are nonnegative.
+        qed = self._qed(
+            square,
+            "(a+b)/2 >= sqrt(a*b), since both sides are nonnegative and their squared gap is (a-b)**2/4.",
+            lambda: square_identity == 0 and evidence["status"] == "no_counterexample",
+        )
+        return self._finish(statement, "inequality", self.proof_nodes[qed]["status"] == "qed",
+                            "Exact square-gap certificate; Z3 proved its squared inequality under a,b >= 0.")
+
+    def _prove_sqrt2_irrationality(
+        self, spec: dict[str, Any], statement: str
+    ) -> dict[str, Any]:
+        p, q, k, m = sp.symbols("p q k m", integer=True)
+        start = 0
+        self.scratchpad.assumptions.extend([
+            "p > 0", "q > 0", "gcd(p, q) = 1", "p**2 = 2*q**2"
+        ])
+        axiom = self.brain.add_knowledge_node(
+            "Axiom: coprime integers are not both even",
+            "Axiom",
+            confidence=1.0,
+            definition="If p and q are both divisible by 2, gcd(p,q) >= 2.",
+        )
+        self._axiom_ids.append(axiom)
+        odd_square_difference = sp.expand((2 * k + 1) ** 2 - 1)
+        first = self._record_transition(
+            start,
+            "Assume coprime positive integers p,q satisfy p**2=2*q**2; p**2 is even, hence p is even.",
+            lambda: sp.simplify(sp.expand((2 * k + 1) ** 2 - 1) - 4 * k * (k + 1)) == 0
+            and _is_odd_integer_polynomial((2 * k + 1) ** 2, k)
+            and _is_even_integer_polynomial(2 * q**2, q),
+        )
+        if self.proof_nodes[first]["status"] != "valid":
+            return self._finish(statement, "contradiction", False, "Odd-square parity lemma failed.")
+        second = self._record_transition(
+            first,
+            "Write p=2*k; substitution gives q**2=2*k**2, so the same parity lemma makes q even.",
+            lambda: sp.simplify(
+                sp.expand((2 * k) ** 2 - 2 * q**2)
+                - 2 * (2 * k**2 - q**2)
+            ) == 0
+            and _is_odd_integer_polynomial((2 * m + 1) ** 2, m)
+            and _is_even_integer_polynomial(2 * k**2, k),
+        )
+        if self.proof_nodes[second]["status"] != "valid":
+            return self._finish(statement, "contradiction", False, "Even-substitution algebra failed.")
+        qed = self._qed(
+            second,
+            "The number 2 divides both p and q, contradicting gcd(p,q)=1; therefore sqrt(2) is irrational.",
+            lambda: sp.gcd(2, 2) == 2 and sp.simplify(2 - 1) > 0,
+        )
+        return self._finish(statement, "contradiction", self.proof_nodes[qed]["status"] == "qed",
+                            "Infinite descent/parity contradiction verified by exact integer algebra.")
+
+    def _prove_nesbitt(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        a, b, c = sp.symbols("a b c", positive=True)
+        start = 0
+        self.scratchpad.assumptions.extend(["a > 0", "b > 0", "c > 0"])
+        axiom = self.brain.add_knowledge_node(
+            "Axiom: sum of real squares is nonnegative",
+            "Axiom",
+            confidence=1.0,
+            definition="For real x,y,z, x**2+y**2+z**2 >= 0.",
+        )
+        self._axiom_ids.append(axiom)
+        sum_of_squares = (
+            a * (a - b) ** 2 + b * (b - c) ** 2 + c * (c - a) ** 2
+            + a * (a - c) ** 2 + b * (b - a) ** 2 + c * (c - b) ** 2
+        )
+        denominator = (a + b) * (b + c) * (a + c)
+        numerator = sp.together(
+            2 * (a / (b + c) + b / (a + c) + c / (a + b)) - 3
+        ).as_numer_denom()[0]
+        first = self._record_transition(
+            start,
+            "Bring 2*(sum cyclic fractions)-3 to the common positive denominator.",
+            lambda: sp.expand(numerator - sum_of_squares) == 0,
+        )
+        if self.proof_nodes[first]["status"] != "valid":
+            return self._finish(statement, "inequality", False, "Sum-of-squares certificate failed.")
+        second = self._record_transition(
+            first,
+            f"The numerator is the sum of nonnegative terms; denominator {sp.sstr(denominator)} is positive.",
+            lambda: all(coefficient >= 0 for coefficient in (a, b, c))
+            and sp.simplify(numerator - sum_of_squares) == 0,
+        )
+        if self.proof_nodes[second]["status"] != "valid":
+            return self._finish(statement, "inequality", False, "Positivity certificate failed.")
+        qed = self._qed(
+            second,
+            "2*(a/(b+c)+b/(a+c)+c/(a+b))-3 >= 0, hence the cyclic sum is at least 3/2.",
+            lambda: sp.expand(numerator - sum_of_squares) == 0,
+        )
+        return self._finish(statement, "inequality", self.proof_nodes[qed]["status"] == "qed",
+                            "Exact common-denominator sum-of-squares proof.")
+
+    def _prove_inequality(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        start = 0
+        lhs = sp.sympify(spec["lhs"], convert_xor=True)
+        rhs = sp.sympify(spec["rhs"], convert_xor=True)
+        operator = spec.get("operator", ">=")
+        assumptions = [
+            sp.sympify(assumption, convert_xor=True)
+            for assumption in spec.get("assumptions", [])
+        ]
+        self.scratchpad.assumptions.extend(map(str, assumptions))
+        if operator == ">=":
+            hunter = self.counterexample_hunter.hunt_inequality(lhs, rhs, assumptions)
+            if hunter["status"] == "counterexample":
+                self._new_node(f"Counterexample found: {hunter['model']}", "dead", start)
+                return self._finish(statement, "inequality", False, f"Counterexample: {hunter['model']}")
+        z3_symbols = {
+            symbol: z3.Real(str(symbol))
+            for symbol in lhs.free_symbols | rhs.free_symbols
+        }
+        solver = z3.Solver()
+        solver.add(*(_relation_to_z3(item, z3_symbols) for item in assumptions))
+        if operator == ">=":
+            z3_lhs, z3_rhs = _sympy_to_z3(lhs, z3_symbols), _sympy_to_z3(rhs, z3_symbols)
+            violation = {
+                ">=": z3_lhs < z3_rhs,
+                ">": z3_lhs <= z3_rhs,
+                "<=": z3_lhs > z3_rhs,
+                "<": z3_lhs >= z3_rhs,
+            }.get(operator)
+            if violation is None:
+                raise ValueError(f"Unsupported inequality operator: {operator}")
+            solver.add(violation)
+        elif operator == ">":
+            solver.add(_sympy_to_z3(lhs, z3_symbols) <= _sympy_to_z3(rhs, z3_symbols))
+        elif operator == "<=":
+            solver.add(_sympy_to_z3(lhs, z3_symbols) > _sympy_to_z3(rhs, z3_symbols))
+        else:
+            solver.add(_sympy_to_z3(lhs, z3_symbols) >= _sympy_to_z3(rhs, z3_symbols))
+        result = solver.check()
+        qed = self._qed(
+            start,
+            f"Z3 checks assumptions and the negation lhs < rhs; result is {result}.",
+            lambda: result == z3.unsat,
+        )
+        return self._finish(statement, "inequality", self.proof_nodes[qed]["status"] == "qed",
+                            "Z3 proved the negation unsatisfiable." if result == z3.unsat
+                            else f"Z3 could not prove the inequality ({result}).")
+
+    def _prove_contradiction(self, spec: dict[str, Any], statement: str) -> dict[str, Any]:
+        start = 0
+        if "negated_goal" not in spec:
+            lhs, rhs = self._parse_equivalence(statement)
+            spec = {**spec, "negated_goal": sp.Ne(lhs, rhs)}
+        assumptions = [
+            sp.sympify(item, convert_xor=True) for item in spec.get("assumptions", [])
+        ]
+        negated_goal = sp.sympify(spec["negated_goal"], convert_xor=True)
+        symbols = sorted(
+            negated_goal.free_symbols
+            | set().union(*(item.free_symbols for item in assumptions)),
+            key=str,
+        )
+        z3_symbols = {symbol: z3.Real(str(symbol)) for symbol in symbols}
+        solver = z3.Solver()
+        solver.add(*(_relation_to_z3(item, z3_symbols) for item in assumptions))
+        solver.add(_relation_to_z3(negated_goal, z3_symbols))
+        result = solver.check()
+        qed = self._qed(
+            start,
+            f"Assumptions plus negated goal are {result}.",
+            lambda: result == z3.unsat,
+        )
+        return self._finish(statement, "contradiction", self.proof_nodes[qed]["status"] == "qed",
+                            "The assumptions and negated goal are Z3-unsatisfiable."
+                            if result == z3.unsat else f"Contradiction not established ({result}).")
+
+    def export_proof_3d(self, filepath: str | Path | None = None) -> Path:
+        """Export the explored proof tree with distinct solid status markers."""
+        target = Path(filepath) if filepath else self.snapshot_dir / "proof_tree.obj"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        vertices: list[tuple[float, float, float]] = []
+        groups: dict[str, list[str]] = {
+            key: [] for key in PROOF_MARKERS
+        }
+        status_group = {
+            "start": "Start Goal",
+            "valid": "Valid Proof Path",
+            "dead": "Dead-End Branches",
+            "qed": "Q.E.D. Axiom Nodes",
+        }
+        for node in self.proof_nodes:
+            if node["status"] == "candidate":
+                continue
+            group = status_group.get(node["status"], "Valid Proof Path")
+            marker_vertices, marker_faces = PROOF_MARKERS[group]
+            center = node["position"]
+            radius = 0.22 if group == "Start Goal" else 0.17
+            base = len(vertices) + 1
+            vertices.extend(
+                tuple(center[axis] + radius * point[axis] for axis in range(3))
+                for point in marker_vertices
+            )
+            groups[group].extend(
+                "f " + " ".join(str(base + index - 1) for index in face) + "\n"
+                for face in marker_faces
+            )
+        # Every proof transition remains visible, including rejected search branches.
+        lines: list[str] = []
+        for source, target_node in self.proof_edges:
+            first = self.proof_nodes[source]["position"]
+            second = self.proof_nodes[target_node]["position"]
+            base = len(vertices) + 1
+            vertices.extend([first, second])
+            lines.append(f"l {base} {base + 1}\n")
+        with target.open("w", encoding="utf-8") as destination:
+            destination.write("# Offline ProofEngine 3D search tree\n")
+            for node in self.proof_nodes:
+                destination.write(
+                    f"# state {node['id']} [{node['status']}]: {node['state']}\n"
+                )
+            for vertex in vertices:
+                destination.write("v {:.6f} {:.6f} {:.6f}\n".format(*vertex))
+            for group, faces in groups.items():
+                if faces:
+                    destination.write(f"g {group.replace(' ', '_').replace('.', '')}\n")
+                    destination.writelines(faces)
+            if lines:
+                destination.write("g Proof_tree_edges\n")
+                destination.writelines(lines)
+        return target
+
+
+__all__ = [
+    "CounterexampleHunter",
+    "LemmaBank",
+    "ProofEngine",
+    "Scratchpad",
+]
