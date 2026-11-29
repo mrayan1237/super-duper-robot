@@ -346,7 +346,7 @@ class TheoryExplorer:
     def _rewrite_rules(
         postulates: list[Postulate], lemmas: list[RewriteRule]
     ) -> list[RewriteRule]:
-        return [
+        rules = [
             RewriteRule(
                 postulate.name,
                 postulate.statement,
@@ -357,6 +357,22 @@ class TheoryExplorer:
             )
             for postulate in postulates
         ] + lemmas
+        right_inverse = next(
+            (postulate for postulate in postulates if postulate.name == "right_inverse"),
+            None,
+        )
+        if right_inverse is not None:
+            variable = sorted(right_inverse.metavariables)[0]
+            substitution = {variable: ("inv", variable)}
+            rules.append(RewriteRule(
+                name=f"postulate_instance:{right_inverse.name}:inv({variable})",
+                statement=f"e = inv({variable})*inv(inv({variable}))",
+                lhs=right_inverse.rhs,
+                rhs=_instantiate(right_inverse.lhs, substitution),
+                metavariables=frozenset({variable}),
+                source="postulate_instance",
+            ))
+        return rules
 
     def _find_path(
         self,
@@ -444,12 +460,41 @@ class TheoryExplorer:
         results.sort(key=lambda item: (-item[3], -len(item[2]), _term_text(item[0])))
         return results
 
-    @staticmethod
-    def _validate_rewrite(rewrite: Rewrite) -> bool:
+    def _validate_rewrite(self, rewrite: Rewrite) -> bool:
         applied = _apply_at(
             rewrite.before, rewrite.position, rewrite.rule, rewrite.reverse
         )
-        return applied is not None and applied[0] == rewrite.after and applied[1] == rewrite.substitution
+        if (
+            applied is None
+            or applied[0] != rewrite.after
+            or applied[1] != rewrite.substitution
+        ):
+            return False
+        if rewrite.rule.source != "postulate_instance":
+            return True
+        domain_postulates = [
+            postulate
+            for pack in AXIOM_PACKS.values()
+            for name, statement in pack["postulates"]
+            if name in rewrite.rule.name
+            for postulate in [_make_postulate(name, statement)]
+        ]
+        original = next(
+            (
+                postulate for postulate in domain_postulates
+                if f"postulate_instance:{postulate.name}:" in rewrite.rule.name
+            ),
+            None,
+        )
+        if original is None:
+            return False
+        substitution = _match(
+            original.lhs, rewrite.rule.rhs, original.metavariables
+        )
+        return (
+            substitution is not None
+            and _instantiate(original.rhs, substitution) == rewrite.rule.lhs
+        )
 
     def invent_concepts(
         self, domain: str, rules: list[RewriteRule] | None = None
@@ -492,7 +537,7 @@ class TheoryExplorer:
                 label,
                 "Concept",
                 confidence=0.8,
-                definition=f"Structural concept definition: {label} := {definition}",
+                definition=f"[{domain}] Structural concept definition: {label} := {definition}",
             )
             invented.append(label)
             self._add_ladder_node(label, "Concept", 1, brain_id=node_id)

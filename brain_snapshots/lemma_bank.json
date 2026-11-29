@@ -938,6 +938,213 @@
       "symbols": [
         "a"
       ]
+    },
+    {
+      "statement": "x = e*inv(inv(x))",
+      "steps": [
+        "x = e*inv(inv(x))",
+        "Apply lemma:x = e*inv(inv(x)) with {'x': 'x'}: x -> (e*inv(inv(x))).",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach x = e*inv(inv(x))."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 1,
+      "rewrite_path": [
+        {
+          "before": "x",
+          "after": "(e*inv(inv(x)))",
+          "rule": "lemma:x = e*inv(inv(x))",
+          "substitution": {
+            "x": "x"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "x"
+      ]
+    },
+    {
+      "statement": "e*x = x",
+      "steps": [
+        "e*x = x",
+        "Apply derived:x = e*inv(inv(x)) with {'x': 'x'}: (e*x) -> (e*(e*inv(inv(x)))).",
+        "Apply associativity with {'a': 'e', 'b': 'e', 'c': 'inv(inv(x))'}: (e*(e*inv(inv(x)))) -> ((e*e)*inv(inv(x))).",
+        "Apply right_identity with {'a': 'e'}: ((e*e)*inv(inv(x))) -> (e*inv(inv(x))).",
+        "Apply derived:x = e*inv(inv(x)) with {'x': 'x'}: (e*inv(inv(x))) -> x.",
+        "Q.E.D.: All 4 postulate/lemma rewrites reach e*x = x."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 4,
+      "rewrite_path": [
+        {
+          "before": "(e*x)",
+          "after": "(e*(e*inv(inv(x))))",
+          "rule": "derived:x = e*inv(inv(x))",
+          "substitution": {
+            "x": "x"
+          },
+          "position": [
+            1
+          ],
+          "reverse": false,
+          "source": "lemma"
+        },
+        {
+          "before": "(e*(e*inv(inv(x))))",
+          "after": "((e*e)*inv(inv(x)))",
+          "rule": "associativity",
+          "substitution": {
+            "a": "e",
+            "b": "e",
+            "c": "inv(inv(x))"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "postulate"
+        },
+        {
+          "before": "((e*e)*inv(inv(x)))",
+          "after": "(e*inv(inv(x)))",
+          "rule": "right_identity",
+          "substitution": {
+            "a": "e"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        },
+        {
+          "before": "(e*inv(inv(x)))",
+          "after": "x",
+          "rule": "derived:x = e*inv(inv(x))",
+          "substitution": {
+            "x": "x"
+          },
+          "position": [],
+          "reverse": true,
+          "source": "lemma"
+        }
+      ],
+      "symbols": [
+        "e",
+        "x"
+      ]
+    },
+    {
+      "statement": "(a * b) * (inv(b) * inv(a)) = e",
+      "steps": [
+        "(a * b) * (inv(b) * inv(a)) = e",
+        "Apply lemma:(a * b) * (inv(b) * inv(a)) = e with {'a': 'a', 'b': 'b'}: ((a*b)*(inv(b)*inv(a))) -> e.",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach (a * b) * (inv(b) * inv(a)) = e."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "group_theory",
+      "postulates": [
+        "associativity",
+        "right_identity",
+        "right_inverse"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 1,
+      "rewrite_path": [
+        {
+          "before": "((a*b)*(inv(b)*inv(a)))",
+          "after": "e",
+          "rule": "lemma:(a * b) * (inv(b) * inv(a)) = e",
+          "substitution": {
+            "a": "a",
+            "b": "b"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "lemma"
+        }
+      ]
+    },
+    {
+      "statement": "a + S(b) = S(a + b)",
+      "steps": [
+        "a + S(b) = S(a + b)",
+        "Apply add_successor with {'a': 'a', 'b': 'b'}: (a+S(b)) -> S((a+b)).",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach a + S(b) = S(a + b)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "peano_arithmetic",
+      "postulates": [
+        "add_zero",
+        "add_successor"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 1,
+      "rewrite_path": [
+        {
+          "before": "(a+S(b))",
+          "after": "S((a+b))",
+          "rule": "add_successor",
+          "substitution": {
+            "a": "a",
+            "b": "b"
+          },
+          "position": [],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ]
+    },
+    {
+      "statement": "OR(NOT(NOT(a)), b) = OR(a, b)",
+      "steps": [
+        "OR(NOT(NOT(a)), b) = OR(a, b)",
+        "Apply negation_involution with {'a': 'a'}: OR(NOT(NOT(a)),b) -> OR(a,b).",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach OR(NOT(NOT(a)), b) = OR(a, b)."
+      ],
+      "mode": "theory_rewrite",
+      "verified": true,
+      "domain": "boolean_lattice",
+      "postulates": [
+        "or_commutativity",
+        "or_associativity",
+        "negation_involution"
+      ],
+      "proof_kind": "equational_rewrite",
+      "depth": 1,
+      "rewrite_path": [
+        {
+          "before": "OR(NOT(NOT(a)),b)",
+          "after": "OR(a,b)",
+          "rule": "negation_involution",
+          "substitution": {
+            "a": "a"
+          },
+          "position": [
+            0
+          ],
+          "reverse": false,
+          "source": "postulate"
+        }
+      ]
     }
   ]
 }

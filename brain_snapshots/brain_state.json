@@ -9,7 +9,7 @@
   "seed": null,
   "step_count": 504,
   "total_spikes": 46984,
-  "new_synapses_grown": 14210,
+  "new_synapses_grown": 14220,
   "synapses_pruned": 19,
   "previous_spikes": [
     "n0000",
@@ -134,7 +134,7 @@
   "ingested_files": {
     "sample_stem.md": "8f00b0441f92f0d459a909f8ff05644b66aaf33caef880a8d018c18f88a40678"
   },
-  "next_knowledge_id": 185,
+  "next_knowledge_id": 191,
   "input_neurons": [
     "n0000",
     "n0001",
@@ -5805,7 +5805,7 @@
       "threshold": 0.7,
       "leak_rate": 0.15,
       "last_spike_step": -3,
-      "definition": "Structural concept definition: NestedProduct(a,b,c) := (a*b)*c"
+      "definition": "[group_theory] Structural concept definition: NestedProduct(a,b,c) := (a*b)*c"
     },
     {
       "id": "k000160",
@@ -6306,6 +6306,126 @@
       "leak_rate": 0.15,
       "last_spike_step": -3,
       "definition": "Derived only from add_zero, add_successor; proof depth 2; interestingness 3.333."
+    },
+    {
+      "id": "k000185",
+      "label": "Lemma: (a * b) * (inv(b) * inv(a)) = e",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        8.006541979612127,
+        8.116139351019656,
+        1.111089944105511
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in group_theory."
+    },
+    {
+      "id": "k000186",
+      "label": "Theorem: (a * b) * (inv(b) * inv(a)) = e",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.338009955446568,
+        8.157152374123495,
+        0.8476855429243288
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by group_theory postulate rewriting; depth 1."
+    },
+    {
+      "id": "k000187",
+      "label": "Lemma: NOT(NOT(a)) = a",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        9.681666299300122,
+        7.2218342787998075,
+        8.40824740950914
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in boolean_lattice."
+    },
+    {
+      "id": "k000188",
+      "label": "Theorem: OR(NOT(NOT(a)), b) = OR(a, b)",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        5.574355078461234,
+        4.0325331484462055,
+        5.545821631122683
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by boolean_lattice postulate rewriting; depth 1."
+    },
+    {
+      "id": "k000189",
+      "label": "Lemma: a+S(b) = S(a+b)",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        6.333830986292758,
+        6.576672370537682,
+        7.85856340127169
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in peano_arithmetic."
+    },
+    {
+      "id": "k000190",
+      "label": "Theorem: a + S(b) = S(a + b)",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.568964627527584,
+        4.192278120972279,
+        7.698948252711384
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 1."
     }
   ],
   "synapses": [
@@ -135928,6 +136048,15 @@
       "last_used_step": -1
     },
     {
+      "source": "k000166",
+      "target": "k000188",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
       "source": "k000168",
       "target": "k000164",
       "weight": 0.2,
@@ -136243,6 +136372,15 @@
       "last_used_step": -1
     },
     {
+      "source": "k000178",
+      "target": "k000190",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
       "source": "k000180",
       "target": "k000177",
       "weight": 0.2,
@@ -136308,6 +136446,78 @@
     {
       "source": "k000184",
       "target": "k000178",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000185",
+      "target": "k000186",
+      "weight": 3.0,
+      "confidence": 1.0,
+      "source_count": 9,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000186",
+      "target": "k000185",
+      "weight": 1.2,
+      "confidence": 1.0,
+      "source_count": 6,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000187",
+      "target": "k000188",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000188",
+      "target": "k000166",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000188",
+      "target": "k000187",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000189",
+      "target": "k000190",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000190",
+      "target": "k000178",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000190",
+      "target": "k000189",
       "weight": 0.2,
       "confidence": 1.0,
       "source_count": 1,

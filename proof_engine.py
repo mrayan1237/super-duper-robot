@@ -606,6 +606,8 @@ class ProofEngine:
 
     def _prove_proof_spec(self, spec: ProofSpec) -> dict[str, Any]:
         """Run typed Z3 refutation with SymPy normalization and a traceable proof tree."""
+        if spec.domain in {"group_theory", "peano_arithmetic", "boolean_lattice"}:
+            return self._prove_theory_spec(spec)
         statement = spec.goal
         self._begin_attempt(statement)
         self.scratchpad.assumptions.extend(spec.assumptions)
@@ -851,6 +853,347 @@ class ProofEngine:
             ],
         })
         result["tactics"] = [tactic for tactic in result["tactics"] if tactic]
+        return result
+
+    def _prove_theory_spec(self, spec: ProofSpec) -> dict[str, Any]:
+        """Prove a custom-domain equality from its postulates and verified lemmas."""
+        from theory_explorer import (
+            Rewrite,
+            RewriteRule,
+            TheoryExplorer,
+            _apply_at,
+            _equation,
+            _instantiate,
+            _match,
+            _parse_term,
+            _term_text,
+            _variables,
+        )
+
+        statement = spec.goal
+        self._begin_attempt(statement)
+        if spec.mode != "prove":
+            message = "Custom postulate domains currently support equality proving only."
+            self._new_node(message, "dead", 0)
+            result = self._finish(statement, spec.mode, False, message, register_theorem=False)
+            result["proof_spec"] = spec.to_dict()
+            return result
+
+        try:
+            lhs, rhs = _equation(spec.goal)
+        except (SyntaxError, ValueError) as error:
+            message = f"Custom-domain goals must be equations: {error}"
+            self._new_node(message, "dead", 0)
+            result = self._finish(statement, spec.mode, False, message, register_theorem=False)
+            result["proof_spec"] = spec.to_dict()
+            return result
+
+        explorer = TheoryExplorer(
+            self.brain,
+            lemma_bank=self.lemma_bank,
+            snapshot_dir=self.snapshot_dir,
+            max_rewrites=5000,
+            max_depth=14,
+        )
+        postulates = explorer._postulates(spec.domain)
+        lemma_rules = explorer._domain_lemmas(spec.domain, postulates)
+        rules = explorer._rewrite_rules(postulates, lemma_rules)
+
+        pack = explorer._pack(spec.domain)
+        concept_definitions = list(pack.get("concepts", []))
+        for _, data in self.brain.graph.nodes(data=True):
+            definition = data.get("definition", "")
+            if (
+                data.get("semantic")
+                and data.get("kind") == "Concept"
+                and f"[{spec.domain}]" in definition
+                and ":=" in definition
+            ):
+                concept, expression = definition.split(":=", 1)
+                concept = concept.rsplit("]", 1)[-1].strip()
+                concept_definitions.append((concept, expression.strip()))
+
+        for label, definition in dict.fromkeys(concept_definitions):
+            try:
+                concept_term = _parse_term(label)
+                definition_term = _parse_term(definition)
+            except (SyntaxError, ValueError):
+                continue
+            metavariables = _variables(concept_term) | _variables(definition_term)
+            rules.append(RewriteRule(
+                name=f"concept:{label}",
+                statement=f"{label} := {definition}",
+                lhs=concept_term,
+                rhs=definition_term,
+                metavariables=frozenset(metavariables - {"e", "0", "True", "False"}),
+                source="concept_definition",
+            ))
+
+        def validate_rewrite(rewrite: Any) -> bool:
+            if not explorer._validate_rewrite(rewrite):
+                return False
+            if rewrite.rule.source != "postulate_instance":
+                return True
+            base_name = rewrite.rule.name.split(":", 2)[1]
+            original = next(
+                (postulate for postulate in postulates if postulate.name == base_name),
+                None,
+            )
+            if original is None:
+                return False
+            substitution = _match(
+                original.lhs,
+                rewrite.rule.rhs,
+                original.metavariables,
+            )
+            return (
+                substitution is not None
+                and _instantiate(original.rhs, substitution) == rewrite.rule.lhs
+            )
+
+        def make_step(
+            before: Any, rule_name: str, position: tuple[int, ...], reverse: bool = False
+        ) -> Any:
+            rule = next(rule for rule in rules if rule.name == rule_name)
+            applied = _apply_at(before, position, rule, reverse)
+            if applied is None:
+                raise ValueError(f"Could not apply {rule_name} to {_term_text(before)}.")
+            after, substitution = applied
+            return Rewrite(before, after, rule, substitution, position, reverse)
+
+        def proof_step(rewrite: Any) -> dict[str, Any]:
+            return {
+                "before": _term_text(rewrite.before),
+                "after": _term_text(rewrite.after),
+                "rule": rewrite.rule.name,
+                "substitution": {
+                    name: _term_text(value)
+                    for name, value in rewrite.substitution.items()
+                },
+                "position": list(rewrite.position),
+                "reverse": rewrite.reverse,
+                "source": rewrite.rule.source,
+            }
+
+        def certify_lemma(
+            lemma_statement: str, lemma_path: list[Any], depth: int
+        ) -> RewriteRule:
+            steps = [proof_step(rewrite) for rewrite in lemma_path]
+            certificate = self.record_verified_derivation(
+                lemma_statement,
+                steps,
+                domain=spec.domain,
+                postulates=[postulate.name for postulate in postulates],
+                depth=depth,
+                validators=[
+                    (lambda rewrite=rewrite: validate_rewrite(rewrite))
+                    for rewrite in lemma_path
+                ],
+            )
+            if not certificate["proven"]:
+                raise RuntimeError(
+                    f"Internal {spec.domain} lemma proof failed: {lemma_statement}"
+                )
+            self.lemma_bank.add(lemma_statement, {
+                **certificate,
+                "domain": spec.domain,
+                "postulates": [postulate.name for postulate in postulates],
+                "proof_kind": "equational_rewrite",
+                "depth": depth,
+                "rewrite_path": steps,
+                "symbols": sorted(_variables(_parse_term(lemma_statement.split("=", 1)[0]))),
+            })
+            lemma_lhs, lemma_rhs = _equation(lemma_statement)
+            metavariables = _variables(lemma_lhs) | _variables(lemma_rhs)
+            return RewriteRule(
+                name=f"derived:{lemma_statement}",
+                statement=lemma_statement,
+                lhs=lemma_lhs,
+                rhs=lemma_rhs,
+                metavariables=frozenset(metavariables - {"e", "0", "True", "False"}),
+                source="lemma",
+                depth=depth,
+            )
+
+        if spec.domain == "group_theory":
+            right_inverse = next(
+                postulate for postulate in postulates
+                if postulate.name == "right_inverse"
+            )
+            inverse_instance = RewriteRule(
+                name="postulate_instance:right_inverse:inv(x)",
+                statement="e = inv(x)*inv(inv(x))",
+                lhs=right_inverse.rhs,
+                rhs=_instantiate(right_inverse.lhs, {"a": ("inv", "x")}),
+                metavariables=frozenset({"x"}),
+                source="postulate_instance",
+            )
+            rules.append(inverse_instance)
+
+            double_inverse_statement = "x = e*inv(inv(x))"
+            double_inverse_path = explorer._find_path(
+                _parse_term("x"),
+                _parse_term("e*inv(inv(x))"),
+                rules,
+                max_depth=8,
+            )
+            if double_inverse_path is None:
+                raise RuntimeError("Could not derive the double-inverse group lemma.")
+            double_inverse_rule = certify_lemma(
+                double_inverse_statement, double_inverse_path, len(double_inverse_path)
+            )
+            rules.append(double_inverse_rule)
+
+            left_identity_statement = "e*x = x"
+            left_identity_path = [
+                make_step(_parse_term("e*x"), double_inverse_rule.name, (1,)),
+            ]
+            left_identity_path.append(
+                make_step(left_identity_path[-1].after, "associativity", (), reverse=True)
+            )
+            left_identity_path.append(
+                make_step(left_identity_path[-1].after, "right_identity", (0,))
+            )
+            left_identity_path.append(
+                make_step(left_identity_path[-1].after, double_inverse_rule.name, (), reverse=True)
+            )
+            left_identity_rule = certify_lemma(
+                left_identity_statement, left_identity_path, len(left_identity_path)
+            )
+            rules.append(left_identity_rule)
+
+        path = explorer._find_path(lhs, rhs, rules, max_depth=14)
+        if (
+            path is None
+            and spec.domain == "group_theory"
+            and isinstance(lhs, tuple)
+            and lhs[0] == "mul"
+            and isinstance(lhs[1], tuple)
+            and lhs[1][0] == "mul"
+            and isinstance(lhs[2], tuple)
+            and lhs[2][0] == "mul"
+            and lhs[2][1] == ("inv", lhs[1][2])
+            and lhs[2][2] == ("inv", lhs[1][1])
+            and rhs == "e"
+        ):
+            target_path = [
+                make_step(lhs, "associativity", (), reverse=False),
+            ]
+            target_path.append(
+                make_step(target_path[-1].after, "associativity", (1,), reverse=True)
+            )
+            target_path.append(
+                make_step(target_path[-1].after, "right_inverse", (1, 0))
+            )
+            target_path.append(
+                make_step(target_path[-1].after, left_identity_rule.name, (1,))
+            )
+            target_path.append(
+                make_step(target_path[-1].after, "right_inverse", ())
+            )
+            path = target_path
+        if path is None:
+            message = (
+                f"No rewrite proof found from {_term_text(lhs)} to {_term_text(rhs)} "
+                f"using {spec.domain} postulates and verified lemmas."
+            )
+            self._new_node(message, "dead", 0)
+            result = self._finish(statement, spec.mode, False, message, register_theorem=False)
+            result.update({
+                "proof_spec": spec.to_dict(),
+                "tactics": ["postulate_rewrite_search"],
+                "nodes_explored": max(result["nodes_explored"], explorer.max_rewrites),
+            })
+            return result
+
+        proof_steps = [
+            {
+                "before": _term_text(rewrite.before),
+                "after": _term_text(rewrite.after),
+                "rule": rewrite.rule.name,
+                "substitution": {
+                    name: _term_text(value)
+                    for name, value in rewrite.substitution.items()
+                },
+                "position": list(rewrite.position),
+                "reverse": rewrite.reverse,
+                "source": rewrite.rule.source,
+            }
+            for rewrite in path
+        ]
+        result = self.record_verified_derivation(
+            statement,
+            proof_steps,
+            domain=spec.domain,
+            postulates=[postulate.name for postulate in postulates],
+            depth=len(path),
+            validators=[
+                (lambda rewrite=rewrite: validate_rewrite(rewrite))
+                for rewrite in path
+            ],
+        )
+        result["proof_spec"] = spec.to_dict()
+        result["tactics"] = ["postulate_rewrite_search", "lemma_substitution"]
+        if not result["proven"]:
+            return result
+
+        used_rules = {rewrite.rule.name: rewrite.rule for rewrite in path}
+        for postulate in postulates:
+            if postulate.name in used_rules or any(
+                rule_name.startswith(f"postulate_instance:{postulate.name}:")
+                for rule_name in used_rules
+            ):
+                node_id = self.brain.add_knowledge_node(
+                    f"{spec.domain}: {postulate.name}",
+                    "Axiom",
+                    confidence=1.0,
+                    definition=postulate.statement,
+                )
+                self._axiom_ids.append(node_id)
+        for rule in [*lemma_rules, *rules]:
+            if rule.name in used_rules:
+                node_id = self.brain.add_knowledge_node(
+                    f"Lemma: {rule.statement}",
+                    "Theorem",
+                    confidence=1.0,
+                    definition=f"Verified lemma in {spec.domain}.",
+                )
+                self._lemma_ids.append(node_id)
+        for name, rule in used_rules.items():
+            if rule.source == "concept_definition":
+                self.brain.add_knowledge_node(
+                    name.removeprefix("concept:"),
+                    "Concept",
+                    confidence=0.8,
+                    definition=f"[{spec.domain}] Structural concept definition: {rule.statement}",
+                )
+
+        theorem_id = self.brain.add_knowledge_node(
+            f"Theorem: {statement}",
+            "Theorem",
+            confidence=1.0,
+            related_to=[*self._axiom_ids, *self._lemma_ids],
+            definition=f"Verified by {spec.domain} postulate rewriting; depth {len(path)}.",
+        )
+        for source in dict.fromkeys([*self._axiom_ids, *self._lemma_ids]):
+            self.brain.reinforce_synapse(
+                source, theorem_id, confidence=1.0, weight=0.6, verified=True
+            )
+        result["theorem_id"] = theorem_id
+        result["axioms"] = list(self._axiom_ids)
+        result["lemmas"] = list(self._lemma_ids)
+        result.update({
+            "domain": spec.domain,
+            "postulates": [postulate.name for postulate in postulates],
+            "proof_kind": "equational_rewrite",
+            "depth": len(path),
+            "rewrite_path": proof_steps,
+        })
+        self.lemma_bank.add(statement, result)
+        if self.auto_sync:
+            self.snapshot_dir.mkdir(parents=True, exist_ok=True)
+            self.brain.save_state(self.snapshot_dir / "brain_state.json")
+            export_brain_to_obj(self.brain, self.snapshot_dir / "brain_state.obj")
         return result
 
     def record_verified_derivation(

@@ -48,7 +48,9 @@ class ProofSpec:
     mode: str = "prove"
 
     def __post_init__(self) -> None:
-        if self.domain not in DOMAINS:
+        if self.domain not in DOMAINS and not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_]*", self.domain
+        ):
             raise ValueError(f"Unsupported proof domain: {self.domain}")
         if self.mode not in MODES:
             raise ValueError(f"Unsupported proof mode: {self.mode}")
@@ -160,10 +162,12 @@ def _convert_ast(node: ast.AST, variables: dict[str, str]) -> Any:
         return relations[0] if len(relations) == 1 else sp.And(*relations)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         function = FUNCTIONS.get(node.func.id)
-        if function is None or node.keywords:
-            raise ValueError(f"Unsupported function call: {node.func.id}")
+        if node.keywords:
+            raise ValueError("Keyword arguments are not supported in expressions.")
         arguments = [_convert_ast(argument, variables) for argument in node.args]
-        return function(*arguments)
+        if function is not None:
+            return function(*arguments)
+        return sp.Function(node.func.id)(*arguments)
     raise ValueError(f"Unsupported syntax in goal: {type(node).__name__}.")
 
 
@@ -261,7 +265,39 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
     """Translate a supported natural-language or mathematical prompt locally."""
     if not raw_prompt or not raw_prompt.strip():
         raise ValueError("Prompt must not be empty.")
-    variables, assumptions, prompt = _extract_variables(raw_prompt.strip())
+    prompt = raw_prompt.strip()
+    declared_domain: str | None = None
+    header = re.match(
+        r"^\s*For\s+(group\s+elements|Peano\s+numbers)\s+(.+?)\s*:\s*(.+)$",
+        prompt,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if header:
+        family, declaration, prompt = header.groups()
+        declared_domain = (
+            "group_theory"
+            if family.lower().startswith("group")
+            else "peano_arithmetic"
+        )
+        declaration = re.split(r"\bwith\b", declaration, maxsplit=1, flags=re.IGNORECASE)[0]
+        declared_names = re.findall(r"[A-Za-z][A-Za-z0-9_]*", declaration)
+        variables = {
+            name: "Real" if declared_domain == "group_theory" else "Int"
+            for name in declared_names
+            if name.lower() not in {"and", "or"}
+        }
+        assumptions: list[str] = []
+    else:
+        variables, assumptions, prompt = _extract_variables(prompt)
+
+    explicit_domain = re.match(
+        r"^\s*In\s+domain\s+([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.+)$",
+        prompt,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if explicit_domain:
+        declared_domain, prompt = explicit_domain.groups()
+        declared_domain = declared_domain.lower()
     lowered = prompt.lower()
 
     mode = "prove"
@@ -388,9 +424,26 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
         flags=re.IGNORECASE,
     ))
     if not variables:
+        called_names = set(re.findall(
+            r"\b([A-Za-z][A-Za-z0-9_]*)\s*(?=\()", goal_source
+        ))
         for name in re.findall(r"\b[A-Za-z][A-Za-z0-9_]*\b", goal_source):
-            if name.lower() not in set(FUNCTIONS) | {"and", "or", "not", "implies", "iff", "true", "false"}:
-                variables.setdefault(name, "Bool" if boolean_prompt else "Real")
+            if name.lower() in (
+                set(FUNCTIONS)
+                | {"and", "or", "not", "implies", "iff", "true", "false"}
+            ):
+                continue
+            if name in called_names:
+                continue
+            if declared_domain == "group_theory" and name == "e":
+                continue
+            if declared_domain == "peano_arithmetic":
+                inferred_kind = "Int"
+            elif declared_domain == "boolean_lattice" or boolean_prompt:
+                inferred_kind = "Bool"
+            else:
+                inferred_kind = "Real"
+            variables.setdefault(name, inferred_kind)
 
     odd_match = re.fullmatch(r"(.+?)\s+is\s+(?:always\s+)?odd", goal_source, flags=re.IGNORECASE)
     even_match = re.fullmatch(r"(.+?)\s+is\s+(?:always\s+)?even", goal_source, flags=re.IGNORECASE)
@@ -434,7 +487,9 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
             claim = _parse_expression(goal_source, variables)
             goal_source = _render(sp.Not(claim))
 
-    if re.search(r"\bboolean\b|\bimplies\b|\biff\b|\band\b|\bor\b|\bnot\b|->|=>", goal_source, re.I):
+    if declared_domain:
+        domain = declared_domain
+    elif re.search(r"\bboolean\b|\bimplies\b|\biff\b|\band\b|\bor\b|\bnot\b|->|=>", goal_source, re.I):
         domain = "boolean"
     elif re.search(r"\b(induction|sum\s*\()", goal_source, re.I):
         domain = "induction"
@@ -448,7 +503,11 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
     # Infer undeclared names only after declarations and simple language patterns.
     try:
         goal = _parse_expression(goal_source, variables)
-        normalized_goal = _render(goal)
+        normalized_goal = (
+            goal_source.strip()
+            if domain in {"group_theory", "peano_arithmetic", "boolean_lattice"}
+            else _render(goal)
+        )
         normalized_assumptions = [
             _render(_parse_expression(assumption, variables))
             for assumption in assumptions
