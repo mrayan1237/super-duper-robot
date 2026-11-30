@@ -9,7 +9,7 @@
   "seed": null,
   "step_count": 504,
   "total_spikes": 46984,
-  "new_synapses_grown": 14248,
+  "new_synapses_grown": 14254,
   "synapses_pruned": 19,
   "previous_spikes": [
     "n0000",
@@ -134,7 +134,7 @@
   "ingested_files": {
     "sample_stem.md": "8f00b0441f92f0d459a909f8ff05644b66aaf33caef880a8d018c18f88a40678"
   },
-  "next_knowledge_id": 198,
+  "next_knowledge_id": 204,
   "input_neurons": [
     "n0000",
     "n0001",
@@ -6565,7 +6565,127 @@
       "threshold": 0.7,
       "leak_rate": 0.15,
       "last_spike_step": -3,
-      "definition": "Verified by peano_arithmetic postulate rewriting; depth 4."
+      "definition": "Verified by peano_arithmetic postulate rewriting; depth 1."
+    },
+    {
+      "id": "k000198",
+      "label": "Lemma: a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        9.551678973219458,
+        1.3595776903776458,
+        7.284806976446362
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified lemma in peano_arithmetic."
+    },
+    {
+      "id": "k000199",
+      "label": "Lemma: x = e*inv(inv(x))",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.413486975650403,
+        2.56539662905215,
+        4.778095330863952
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified helper lemma derived from group_theory postulates."
+    },
+    {
+      "id": "k000200",
+      "label": "Lemma: e*x = x",
+      "kind": "Theorem",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        5.379643059330548,
+        7.95670930865127,
+        2.0029216523943645
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "Verified helper lemma derived from group_theory postulates."
+    },
+    {
+      "id": "k000201",
+      "label": "twisted_magma: twisted_medial",
+      "kind": "Axiom",
+      "confidence": 1.0,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        3.8414069130258954,
+        7.9616851245303,
+        3.6987189285048885
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "(x*(y*z))*x = (y*x)*(z*y)"
+    },
+    {
+      "id": "k000202",
+      "label": "TwistedMedialTerm(x,y,z)",
+      "kind": "Concept",
+      "confidence": 0.8,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        6.758795231332161,
+        5.8193556134733555,
+        5.523982571449865
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "[twisted_magma] Structural concept definition: TwistedMedialTerm(x,y,z) := (x*(y*z))*x"
+    },
+    {
+      "id": "k000203",
+      "label": "TwistedMedialImage(x,y,z)",
+      "kind": "Concept",
+      "confidence": 0.8,
+      "source_count": 0,
+      "sources": [],
+      "spiking": false,
+      "semantic": true,
+      "position": [
+        7.690218774825931,
+        0.6406757991095058,
+        0.7372063521309813
+      ],
+      "voltage": 0.0,
+      "threshold": 0.7,
+      "leak_rate": 0.15,
+      "last_spike_step": -3,
+      "definition": "[twisted_magma] Structural concept definition: TwistedMedialImage(x,y,z) := (y*x)*(z*y)"
     }
   ],
   "synapses": [
@@ -135765,6 +135885,15 @@
       "last_used_step": -1
     },
     {
+      "source": "k000156",
+      "target": "k000200",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
       "source": "k000157",
       "target": "k000160",
       "weight": 0.2,
@@ -135798,6 +135927,15 @@
       "confidence": 1.0,
       "source_count": 1,
       "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000157",
+      "target": "k000200",
+      "weight": 0.8,
+      "confidence": 1.0,
+      "source_count": 2,
+      "verified": true,
       "last_used_step": -1
     },
     {
@@ -136651,16 +136789,16 @@
       "target": "k000186",
       "weight": 3.0,
       "confidence": 1.0,
-      "source_count": 9,
+      "source_count": 12,
       "verified": true,
       "last_used_step": -1
     },
     {
       "source": "k000186",
       "target": "k000185",
-      "weight": 1.2,
+      "weight": 1.5999999999999999,
       "confidence": 1.0,
-      "source_count": 6,
+      "source_count": 8,
       "verified": false,
       "last_used_step": -1
     },
@@ -136910,6 +137048,42 @@
     {
       "source": "k000197",
       "target": "k000189",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000197",
+      "target": "k000198",
+      "weight": 1.5999999999999999,
+      "confidence": 1.0,
+      "source_count": 8,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000198",
+      "target": "k000197",
+      "weight": 3.0,
+      "confidence": 1.0,
+      "source_count": 12,
+      "verified": true,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000200",
+      "target": "k000156",
+      "weight": 0.2,
+      "confidence": 1.0,
+      "source_count": 1,
+      "verified": false,
+      "last_used_step": -1
+    },
+    {
+      "source": "k000200",
+      "target": "k000157",
       "weight": 0.2,
       "confidence": 1.0,
       "source_count": 1,

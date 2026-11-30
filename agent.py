@@ -16,6 +16,7 @@ from problem_parser import parse_to_spec
 from stem_reasoner import STEMReasoner
 from benchmark import run_benchmark
 from theory_explorer import AXIOM_PACKS, TheoryExplorer
+from essay_writer import EssaySynthesizer
 
 
 SNAPSHOT_DIR = Path("brain_snapshots")
@@ -52,6 +53,11 @@ def _parser() -> argparse.ArgumentParser:
         help="write a detailed hierarchical proof report to latest_proof.md",
     )
     prove.add_argument(
+        "--essay",
+        action="store_true",
+        help="also synthesize an academic essay from the proof and local brain",
+    )
+    prove.add_argument(
         "--mode",
         choices=("auto", "prove", "unsat", "sat", "algebra", "induction", "inequality", "contradiction"),
         default="auto",
@@ -67,6 +73,13 @@ def _parser() -> argparse.ArgumentParser:
         default="group_theory",
     )
     explore.add_argument("--cycles", type=int, default=25)
+    essay = commands.add_parser(
+        "essay", help="synthesize an offline academic essay from a theorem or domain"
+    )
+    essay.add_argument("topic", help="theorem prompt or a known theory domain")
+    essay.add_argument("--domain", choices=tuple(AXIOM_PACKS))
+    essay.add_argument("--out", default="brain_snapshots/essay_output.md")
+    essay.add_argument("--no-tex", action="store_true", help="skip the companion LaTeX source")
     commands.add_parser("export", help="save JSON, OBJ, and theorem snapshots")
     return parser
 
@@ -120,11 +133,51 @@ def main(argv: list[str] | None = None) -> int:
         result = engine.prove(proof_spec)
         if args.long:
             engine.format_long_form_proof(result)
+        if args.essay:
+            essay_result = EssaySynthesizer(
+                brain,
+                lemma_bank=engine.lemma_bank,
+                snapshot_dir=SNAPSHOT_DIR,
+            ).synthesize(
+                statement,
+                domain=proof_spec.domain,
+                proof_result=result,
+                proof_spec=proof_spec.to_dict(),
+            )
+            print(
+                f"Academic essay: {essay_result['markdown_path']} "
+                f"({essay_result['word_count']} words, "
+                f"~{essay_result['page_estimate']} pages)"
+            )
+            if essay_result["latex_path"]:
+                print(f"LaTeX source: {essay_result['latex_path']}")
         proof_path = engine.export_proof_3d()
         print(f"Goal: {proof_spec.goal}")
         for index, step in enumerate(result["steps"], 1):
             print(f"{index}. {step}")
-        if result.get("counterexample"):
+        finite_magma = result.get("finite_magma_check")
+        if finite_magma and finite_magma.get("status") == "counterexample":
+            print(
+                f"Finite magma countermodel (order {finite_magma['order']}): "
+                f"{finite_magma['counterexample_assignment']}"
+            )
+            print("Multiplication table (row i, column j is i * j):")
+            for index, row in enumerate(finite_magma["multiplication_table"]):
+                print(f"  {index}: {row}")
+            print(
+                "Conjecture values: "
+                f"{finite_magma['conjecture_values']['lhs']} != "
+                f"{finite_magma['conjecture_values']['rhs']}"
+            )
+        elif finite_magma and finite_magma.get("status") == "no_small_countermodel":
+            print(
+                f"No finite countermodel found for orders "
+                f"{finite_magma['min_order']}..{finite_magma['max_order']}; "
+                "this bounded result is not a universal proof."
+            )
+        elif finite_magma and finite_magma.get("status") == "inconclusive":
+            print(f"Finite magma search inconclusive: {finite_magma['unknown_orders']}")
+        if result.get("counterexample") and not finite_magma:
             label = "Witness" if proof_spec.mode == "sat" else "Counterexample"
             print(
                 f"{label} found: "
@@ -182,6 +235,51 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Theory ladder: {result['ladder']}")
         print(f"Updated brain: {SNAPSHOT_DIR / 'brain_state.obj'}")
         print(f"Theorems discovered: {len(result['theorems'])}")
+        return 0
+
+    if args.command == "essay":
+        is_domain_topic = args.topic in AXIOM_PACKS and (
+            args.domain is None or args.domain == args.topic
+        )
+        synthesizer = EssaySynthesizer(brain, snapshot_dir=SNAPSHOT_DIR)
+        proof_result = None
+        proof_spec = None
+        selected_domain = args.domain
+        exploration_result = None
+        if is_domain_topic:
+            selected_domain = args.topic
+            topic = f"Local theorem cluster for {selected_domain}"
+        else:
+            topic = args.topic
+            proof_spec = parse_to_spec(args.topic)
+            if selected_domain:
+                proof_spec = replace(proof_spec, domain=selected_domain)
+            selected_domain = proof_spec.domain
+            engine = ProofEngine(brain)
+            proof_result = engine.prove(proof_spec)
+            print(
+                f"Formal check: {'PROVEN' if proof_result['proven'] else 'NOT PROVEN'}"
+            )
+            if proof_result.get("reason"):
+                print(f"Proof status: {proof_result['reason']}")
+        essay_result = synthesizer.synthesize(
+            topic,
+            domain=selected_domain,
+            proof_result=proof_result,
+            proof_spec=proof_spec.to_dict() if proof_spec else None,
+            exploration_result=exploration_result,
+            output_path=args.out,
+            write_tex=not args.no_tex,
+        )
+        for heading, count in essay_result["section_word_counts"].items():
+            print(f"{heading}: {count} words")
+        print(
+            f"Essay: {essay_result['markdown_path']} | "
+            f"{essay_result['word_count']} words | "
+            f"estimated {essay_result['page_estimate']} pages"
+        )
+        if essay_result["latex_path"]:
+            print(f"LaTeX source: {essay_result['latex_path']}")
         return 0
 
     if args.command == "export":

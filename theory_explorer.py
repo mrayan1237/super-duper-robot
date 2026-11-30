@@ -258,6 +258,29 @@ AXIOM_PACKS: dict[str, dict[str, Any]] = {
             ("DoubleSuccessor(a)", "S(S(a))"),
         ],
     },
+    "twisted_magma": {
+        "description": (
+            "A pure magma with one binary operation and one twisted-medial "
+            "identity; no associativity, identity, or inverse laws are assumed."
+        ),
+        "postulates": [
+            (
+                "twisted_medial",
+                "(x*(y*z))*x = (y*x)*(z*y)",
+            ),
+        ],
+        "seeds": [
+            "((a*(b*c))*a)",
+            "((x*(y*z))*x)",
+            "((a*(b*a))*a)",
+            "((a*(b*c))*d)",
+            "((a*(b*c))*(a*(b*c)))",
+        ],
+        "concepts": [
+            ("TwistedMedialTerm(x,y,z)", "(x*(y*z))*x"),
+            ("TwistedMedialImage(x,y,z)", "(y*x)*(z*y)"),
+        ],
+    },
 }
 
 

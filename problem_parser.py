@@ -268,7 +268,7 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
     prompt = raw_prompt.strip()
     declared_domain: str | None = None
     header = re.match(
-        r"^\s*For\s+(group\s+elements|Peano\s+numbers)\s+(.+?)\s*:\s*(.+)$",
+        r"^\s*For\s+(group\s+elements|Peano\s+numbers|magma\s+elements)\s+(.+?)\s*:\s*(.+)$",
         prompt,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -277,12 +277,18 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
         declared_domain = (
             "group_theory"
             if family.lower().startswith("group")
+            else "twisted_magma"
+            if family.lower().startswith("magma")
             else "peano_arithmetic"
         )
         declaration = re.split(r"\bwith\b", declaration, maxsplit=1, flags=re.IGNORECASE)[0]
         declared_names = re.findall(r"[A-Za-z][A-Za-z0-9_]*", declaration)
         variables = {
-            name: "Real" if declared_domain == "group_theory" else "Int"
+            name: (
+                "Int"
+                if declared_domain == "peano_arithmetic"
+                else "Real"
+            )
             for name in declared_names
             if name.lower() not in {"and", "or"}
         }
@@ -507,7 +513,12 @@ def parse_to_spec(raw_prompt: str) -> ProofSpec:
         goal = _parse_expression(goal_source, variables)
         normalized_goal = (
             goal_source.strip()
-            if domain in {"group_theory", "peano_arithmetic", "boolean_lattice"}
+            if domain in {
+                "group_theory",
+                "peano_arithmetic",
+                "boolean_lattice",
+                "twisted_magma",
+            }
             else _render(goal)
         )
         normalized_assumptions = [

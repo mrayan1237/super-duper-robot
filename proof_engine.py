@@ -790,7 +790,12 @@ class ProofEngine:
 
     def _prove_proof_spec(self, spec: ProofSpec) -> dict[str, Any]:
         """Run typed Z3 refutation with SymPy normalization and a traceable proof tree."""
-        if spec.domain in {"group_theory", "peano_arithmetic", "boolean_lattice"}:
+        if spec.domain in {
+            "group_theory",
+            "peano_arithmetic",
+            "boolean_lattice",
+            "twisted_magma",
+        }:
             return self._prove_theory_spec(spec)
         statement = spec.goal
         self._begin_attempt(statement)
@@ -1434,17 +1439,44 @@ class ProofEngine:
                 f"No rewrite proof found from {_term_text(lhs)} to {_term_text(rhs)} "
                 f"using {spec.domain} postulates and verified lemmas."
             )
+            finite_model = None
+            if spec.domain == "twisted_magma":
+                finite_model = self.find_finite_magma_counterexample(spec)
+                if finite_model["status"] == "counterexample":
+                    message = (
+                        f"No rewrite proof found. A size-{finite_model['order']} "
+                        "twisted magma satisfies the postulate and falsifies the goal."
+                    )
+                elif finite_model["status"] == "no_small_countermodel":
+                    message += (
+                        " No countermodel was found for carrier sizes "
+                        f"2 through {finite_model['max_order']}; this bounded search "
+                        "does not prove the conjecture."
+                    )
+                elif finite_model["status"] == "inconclusive":
+                    message += (
+                        " The bounded search was inconclusive for at least one "
+                        f"carrier size: {finite_model['unknown_orders']}."
+                    )
             self._new_node(message, "dead", 0)
-            result = self._finish(statement, spec.mode, False, message, register_theorem=False)
-            result.update({
-                "proof_spec": spec.to_dict(),
-                "tactics": ["postulate_rewrite_search"],
-                "planning": {
-                    **self._plan_stats,
-                    "max_beam_width": self.planner.max_beam_width,
-                    "max_depth": self.planner.max_depth,
-                },
-            })
+            result = self._finish(
+                statement, spec.mode, False, message, register_theorem=False
+            )
+            result.update(
+                {
+                    "proof_spec": spec.to_dict(),
+                    "tactics": ["postulate_rewrite_search"],
+                    "planning": {
+                        **self._plan_stats,
+                        "max_beam_width": self.planner.max_beam_width,
+                        "max_depth": self.planner.max_depth,
+                    },
+                }
+            )
+            if finite_model is not None:
+                result["finite_magma_check"] = finite_model
+                if finite_model.get("status") == "counterexample":
+                    result["counterexample"] = finite_model
             return result
         self._plan_stats["proof_depth"] = len(path)
         helper_nodes = [
@@ -1562,9 +1594,187 @@ class ProofEngine:
             export_brain_to_obj(self.brain, self.snapshot_dir / "brain_state.obj")
         return result
 
+    def find_finite_magma_counterexample(
+        self,
+        spec: ProofSpec,
+        *,
+        min_order: int = 2,
+        max_order: int = 6,
+        timeout_ms: int = 3000,
+    ) -> dict[str, Any]:
+        """Find the smallest finite twisted magma falsifying an equational goal.
+
+        For each carrier size, the operation table is encoded with bounded Z3
+        integer cells. The single domain postulate is asserted for every
+        carrier triple, and the negation of the conjecture for at least one
+        assignment of its variables is required.
+        """
+        from theory_explorer import _equation, _term_text, _variables
+
+        if spec.domain != "twisted_magma":
+            raise ValueError("Finite magma search requires domain='twisted_magma'.")
+        if spec.mode != "prove" or spec.assumptions:
+            return {
+                "status": "unsupported",
+                "reason": "Finite magma search supports unconditional prove-mode equations only.",
+            }
+        if min_order < 1 or max_order < min_order:
+            raise ValueError("Invalid finite magma order range.")
+        try:
+            lhs, rhs = _equation(spec.goal)
+        except (SyntaxError, ValueError) as error:
+            return {"status": "unsupported", "reason": str(error)}
+        variables = sorted(_variables(lhs) | _variables(rhs))
+        if not variables:
+            return {
+                "status": "unsupported",
+                "reason": "The conjecture must contain at least one universally quantified variable.",
+            }
+        if len(variables) > 3:
+            return {
+                "status": "unsupported",
+                "reason": "Finite magma checking is limited to equations with at most three variables.",
+            }
+
+        def evaluate(term: Any, environment: dict[str, Any], operation: Any) -> Any:
+            if isinstance(term, str):
+                if term not in environment:
+                    raise ValueError(f"Unbound magma variable: {term}")
+                return environment[term]
+            if term[0] != "mul" or len(term) != 3:
+                raise ValueError(f"Unsupported twisted-magma term: {_term_text(term)}")
+            return operation(
+                evaluate(term[1], environment, operation),
+                evaluate(term[2], environment, operation),
+            )
+
+        searched_orders: list[int] = []
+        unknown_orders: list[dict[str, Any]] = []
+        for order in range(min_order, max_order + 1):
+            searched_orders.append(order)
+            table = [
+                [
+                    z3.Int(f"twisted_magma_n{order}_mul_{row}_{column}")
+                    for column in range(order)
+                ]
+                for row in range(order)
+            ]
+            solver = z3.Solver()
+            solver.set(timeout=timeout_ms)
+            solver.add(
+                *[z3.And(cell >= 0, cell < order) for row in table for cell in row]
+            )
+
+            def operation(left: Any, right: Any) -> Any:
+                result = table[order - 1][order - 1]
+                for row_index in reversed(range(order)):
+                    row_result = table[row_index][order - 1]
+                    for column_index in reversed(range(order - 1)):
+                        row_result = z3.If(
+                            right == column_index,
+                            table[row_index][column_index],
+                            row_result,
+                        )
+                    result = z3.If(left == row_index, row_result, result)
+                return result
+
+            for x_value, y_value, z_value in itertools.product(range(order), repeat=3):
+                x, y, z = z3.IntVal(x_value), z3.IntVal(y_value), z3.IntVal(z_value)
+                solver.add(
+                    operation(operation(x, operation(y, z)), x)
+                    == operation(operation(y, x), operation(z, y))
+                )
+
+            violating_assignments = []
+            for values in itertools.product(range(order), repeat=len(variables)):
+                environment = {
+                    name: z3.IntVal(value) for name, value in zip(variables, values)
+                }
+                violating_assignments.append(
+                    evaluate(lhs, environment, operation)
+                    != evaluate(rhs, environment, operation)
+                )
+            solver.add(z3.Or(*violating_assignments))
+            status = solver.check()
+            if status == z3.unknown:
+                unknown_orders.append(
+                    {
+                        "order": order,
+                        "reason": solver.reason_unknown(),
+                    }
+                )
+                continue
+            if status == z3.unsat:
+                continue
+
+            model = solver.model()
+            concrete_table = [
+                [
+                    model.eval(table[row][column], model_completion=True).as_long()
+                    for column in range(order)
+                ]
+                for row in range(order)
+            ]
+
+            def concrete_operation(left: int, right: int) -> int:
+                return concrete_table[left][right]
+
+            def concrete_evaluate(term: Any, environment: dict[str, int]) -> int:
+                if isinstance(term, str):
+                    return environment[term]
+                return concrete_operation(
+                    concrete_evaluate(term[1], environment),
+                    concrete_evaluate(term[2], environment),
+                )
+
+            witness = None
+            values_at_witness = None
+            for values in itertools.product(range(order), repeat=len(variables)):
+                environment = dict(zip(variables, values))
+                left_value = concrete_evaluate(lhs, environment)
+                right_value = concrete_evaluate(rhs, environment)
+                if left_value != right_value:
+                    witness = environment
+                    values_at_witness = {"lhs": left_value, "rhs": right_value}
+                    break
+            if witness is None:
+                raise RuntimeError(
+                    "Z3 model did not reproduce its asserted counterexample."
+                )
+            return {
+                "status": "counterexample",
+                "order": order,
+                "postulate": "(x * (y * z)) * x = (y * x) * (z * y)",
+                "conjecture": spec.goal,
+                "counterexample_assignment": witness,
+                "conjecture_values": values_at_witness,
+                "multiplication_table": concrete_table,
+                "table_convention": "row i, column j contains i * j; elements are 0..N-1",
+                "solver": "Z3",
+                "searched_orders": searched_orders,
+                "unknown_orders": unknown_orders,
+            }
+
+        return {
+            "status": "inconclusive" if unknown_orders else "no_small_countermodel",
+            "min_order": min_order,
+            "max_order": max_order,
+            "searched_orders": searched_orders,
+            "unknown_orders": unknown_orders,
+            "conjecture": spec.goal,
+            "conclusion": (
+                "At least one size was unknown, so the full bounded range was not "
+                "decided."
+                if unknown_orders
+                else "No countermodel was found at the checked carrier sizes. "
+                "This finite search does not prove the identity universally."
+            ),
+        }
+
     @staticmethod
     def _split_custom_goal(statement: str) -> list[str]:
         """Split top-level conjunctions and transitive equality chains safely."""
+
         def strip_outer_parentheses(value: str) -> str:
             value = value.strip()
             while value.startswith("(") and value.endswith(")"):

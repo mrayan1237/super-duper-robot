@@ -17,6 +17,9 @@ python agent.py curious
 python agent.py invent 1
 python agent.py prove "x**2 - 1 = (x - 1)*(x + 1)"
 python agent.py prove "For Peano numbers a: a + S(S(S(S(S(S(S(S(S(S(0)))))))))) = S(S(S(S(S(S(S(S(S(S(a))))))))))" --long
+python agent.py prove "For Peano numbers a: a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))" --essay
+python agent.py essay "For Peano numbers a: a + S(S(S(S(S(0))))) = S(S(S(S(S(a)))))"
+python agent.py essay group_theory
 python agent.py prove "x**2 >= 0" --mode inequality
 python agent.py benchmark
 python agent.py explore group_theory --cycles 25
@@ -43,7 +46,12 @@ Z3, reports models for falsified claims, keeps proven lemmas in
 bidirectional beam planner with a structural and spatial heuristic; conjuncts
 and equality chains are decomposed into independently checked subgoals. Add
 `--long` to save a detailed Markdown proof to
-`brain_snapshots/latest_proof.md`. `python benchmark.py` runs seven challenges,
+`brain_snapshots/latest_proof.md`. `agent.py essay <theorem-or-domain>` writes
+a 1,500+ word evidence-based paper to `brain_snapshots/essay_output.md` and a
+companion LaTeX source; `--out` selects a different Markdown path and `--no-tex`
+omits LaTeX. Domain essays include local verified theorem clusters and bounded
+Z3 finite-model checks of individual postulate omissions. `--essay` on `prove`
+generates the same paper from that proof trace. `python benchmark.py` runs seven challenges,
 including the 12-variable 3-SAT frontier and a sixteen-step Peano derivation, and
 exports a 3D proof graph per tier.
 
