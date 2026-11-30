@@ -121,6 +121,17 @@ class EssaySynthesizer:
             if entry.get("verified") is True
         ]
 
+    @staticmethod
+    def _normalize_statement(statement: str) -> str:
+        normalized = re.sub(r"\s+", " ", statement).strip()
+        return re.sub(r"\s*([=<>+*/(),])\s*", r"\1", normalized)
+
+    @staticmethod
+    def _mermaid_label(text: str) -> str:
+        escaped = str(text).replace("\\", "\\\\").replace('"', '\\"')
+        escaped = escaped.replace("\r", " ").replace("\n", " ")
+        return f'"{escaped}"'
+
     def _target_node(
         self, topic: str, proof_result: dict[str, Any] | None
     ) -> tuple[str | None, dict[str, Any] | None]:
@@ -371,7 +382,12 @@ class EssaySynthesizer:
     ) -> tuple[str, list[tuple[str, str]], str]:
         pack = AXIOM_PACKS.get(domain or "")
         postulates = pack["postulates"] if pack else []
-        lemmas = self._domain_lemmas(domain)
+        lemmas_by_statement: dict[str, dict[str, Any]] = {}
+        for lemma in self._domain_lemmas(domain):
+            normalized = self._normalize_statement(str(lemma.get("statement", "")))
+            if normalized:
+                lemmas_by_statement.setdefault(normalized, lemma)
+        lemmas = list(lemmas_by_statement.values())
         statement = (
             (proof_spec or {}).get("goal")
             or (proof_result or {}).get("statement")
@@ -643,7 +659,11 @@ class EssaySynthesizer:
                 f"Its certificate contains {len(subresult.get('rewrite_path', []))} "
                 "rewrite transitions and is included in the parent composition."
             )
-        diagram_lines = ["```mermaid", "graph TD", "  Goal[Theorem goal]"]
+        diagram_lines = [
+            "```mermaid",
+            "graph TD",
+            f"  Goal[{self._mermaid_label('Theorem goal')}]",
+        ]
         diagram_children = tree.get("children", [])
         if not diagram_children and lemmas and not proof_result:
             diagram_children = [
@@ -652,11 +672,19 @@ class EssaySynthesizer:
             ]
         if diagram_children:
             for index, child in enumerate(diagram_children, 1):
-                diagram_lines.append(f"  G{index}[{child.get('kind', 'subgoal')}: {child.get('goal', '')}]")
+                label = f"{child.get('kind', 'subgoal')}: {child.get('goal', '')}"
+                diagram_lines.append(f"  G{index}[{self._mermaid_label(label)}]")
                 diagram_lines.append(f"  Goal --> G{index}")
-                diagram_lines.append(f"  G{index} --> QED[Final Q.E.D.]")
+                diagram_lines.append(
+                    f"  G{index} --> QED[{self._mermaid_label('Final Q.E.D.')}]"
+                )
         else:
-            diagram_lines.extend(["  Goal --> Search[Verified proof trace]", "  Search --> QED[Final Q.E.D.]"])
+            diagram_lines.extend(
+                [
+                    f"  Goal --> Search[{self._mermaid_label('Verified proof trace')}]",
+                    f"  Search --> QED[{self._mermaid_label('Final Q.E.D.')}]",
+                ]
+            )
         diagram_lines.append("```")
         derivation.append(
             "The dependency diagram below deliberately separates goal structure "
@@ -906,8 +934,8 @@ class EssaySynthesizer:
         lines = [
             f"# {title}",
             "",
-            f"**Generated:** Offline local synthesis  ",
-            f"**Domain:** {domain or (proof_spec or {}).get('domain', 'not specified')}  ",
+            f"**Generated:** Offline local synthesis",
+            f"**Domain:** {domain or (proof_spec or {}).get('domain', 'not specified')}",
             f"**Verification status:** "
             f"{'PROVEN' if (proof_result or {}).get('proven') else 'Evidence synthesis; no new proof supplied'}",
             "",
