@@ -24,18 +24,22 @@ python agent.py prove "x**2 >= 0" --mode inequality
 python agent.py benchmark
 python agent.py explore group_theory --cycles 25
 python agent.py explore boolean_lattice --cycles 25
+python agent.py research --sessions 1
 python agent.py export
 ```
 
 Put `.txt`, `.md`, or `.pdf` books in `books/`; `books/sample_stem.md` is a
 starter example. Ingestion extracts STEM vocabulary, definitions, formulas,
-and theorem dependencies. Re-running ingestion skips unchanged files.
+and theorem dependencies. Re-running ingestion skips unchanged files. The
+autonomous research command chooses a postulate domain from local curiosity
+frontiers, proves or falsifies formal leads, consolidates spatial pathways, and
+appends a timestamped entry to `brain_snapshots/research_journal.md`.
 
 The brain resumes from `brain_snapshots/brain_state.json`, including snapshots
 written by the original version. Export writes the JSON state, solid Wavefront
 mesh `brain_snapshots/brain_state.obj`, and theorem log
-`brain_snapshots/discovered_theorems.md`. The daily GitHub Actions workflow
-ingests local books, runs an invention cycle, and commits updated snapshots.
+`brain_snapshots/discovered_theorems.md`. The GitHub Actions workflow runs the
+offline research loop every six hours and commits updated snapshots to `main`.
 
 The offline proof engine translates supported natural-language and symbolic
 prompts into a typed `ProofSpec` (`algebra`, `inequality`, `boolean`,
@@ -55,7 +59,7 @@ generates the same paper from that proof trace. `python benchmark.py` runs seven
 including the 12-variable 3-SAT frontier and a sixteen-step Peano derivation, and
 exports a 3D proof graph per tier.
 
-`agent.py explore [group_theory|boolean_lattice|peano_arithmetic]` performs
+`agent.py explore [group_theory|boolean_lattice|peano_arithmetic|twisted_magma]` performs
 offline equational discovery using only that domain's explicit postulates and
 lemmas previously certified from the same postulates. It writes the 3D proof
 ladder to `brain_snapshots/theory_ladder.obj`.

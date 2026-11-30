@@ -17,6 +17,7 @@ from stem_reasoner import STEMReasoner
 from benchmark import run_benchmark
 from theory_explorer import AXIOM_PACKS, TheoryExplorer
 from essay_writer import EssaySynthesizer
+from autonomous_mathematician import AutonomousMathematician
 
 
 SNAPSHOT_DIR = Path("brain_snapshots")
@@ -80,6 +81,10 @@ def _parser() -> argparse.ArgumentParser:
     essay.add_argument("--domain", choices=tuple(AXIOM_PACKS))
     essay.add_argument("--out", default="brain_snapshots/essay_output.md")
     essay.add_argument("--no-tex", action="store_true", help="skip the companion LaTeX source")
+    research = commands.add_parser(
+        "research", help="run autonomous offline postulate-domain research sessions"
+    )
+    research.add_argument("--sessions", type=int, default=1)
     commands.add_parser("export", help="save JSON, OBJ, and theorem snapshots")
     return parser
 
@@ -280,6 +285,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         if essay_result["latex_path"]:
             print(f"LaTeX source: {essay_result['latex_path']}")
+        return 0
+
+    if args.command == "research":
+        results = AutonomousMathematician(
+            snapshot_dir=SNAPSHOT_DIR,
+            cycles=40,
+        ).run(args.sessions)
+        for index, result in enumerate(results, 1):
+            print(
+                f"Session {index}: {result['domain']} | "
+                f"{len(result['theorems'])} theorems | "
+                f"{result['neuron_growth']:+} neurons | "
+                f"{result['synapse_growth']:+} synapses"
+            )
+            print(
+                f"Concepts: {', '.join(result['invented_concepts']) or 'none'}; "
+                f"finite countermodels: {len(result['finite_countermodels'])}"
+            )
+            if result["monograph"]:
+                print(f"Major theorem monograph: {result['monograph']}")
+        print(f"Research journal: {SNAPSHOT_DIR / 'research_journal.md'}")
         return 0
 
     if args.command == "export":
