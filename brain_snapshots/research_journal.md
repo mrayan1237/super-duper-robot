@@ -208,3 +208,26 @@
 - **Research frontier neuron:** `k000234`
 - **3D exports:** `brain_state.obj`, `theory_ladder.obj`
 
+## Research session — 2026-12-01T19:42:16.747369+00:00
+
+- **Selected domain:** `boolean_lattice`
+- **Domain score:** 0.627; verified domain lemmas: 10
+- **Curiosity questions inspected:** 8
+- **New concepts:** none
+- **Theorems proven this session:** 5
+  - `NOT(NOT(NOT(NOT(a)))) = a` (depth 1)
+  - `NOT(NOT(OR(b,a))) = OR(a,b)` (depth 1)
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))` (depth 1)
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))` (depth 1)
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)` (depth 1)
+- **Curiosity-derived proof attempts:** 5
+  - `NOT(NOT(NOT(NOT(a)))) = a`: PROVEN; Verified 1 equational rewrite steps from boolean_lattice premises.
+  - `NOT(NOT(OR(b,a))) = OR(a,b)`: PROVEN; Verified 1 equational rewrite steps from boolean_lattice premises.
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(a,b)))`: PROVEN; Verified 1 equational rewrite steps from boolean_lattice premises.
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = NOT(NOT(OR(b,a)))`: PROVEN; Verified 1 equational rewrite steps from boolean_lattice premises.
+  - `OR(NOT(NOT(a)),NOT(NOT(b))) = OR(a,b)`: PROVEN; Verified 1 equational rewrite steps from boolean_lattice premises.
+- **Finite countermodels found:** 0
+- **Brain growth:** 1 neurons, 5 synapses; 3068 spikes consolidated (totals: 364 neurons, 14001 synapses).
+- **Research frontier neuron:** `k000235`
+- **3D exports:** `brain_state.obj`, `theory_ladder.obj`
+
