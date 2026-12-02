@@ -85,9 +85,8 @@
       "statement": "(a*inv(a)) = (e*e)",
       "steps": [
         "(a*inv(a)) = (e*e)",
-        "Apply right_identity with {'a': '(a*inv(a))'}: (a*inv(a)) -> ((a*inv(a))*e).",
-        "Apply right_inverse with {'a': 'a'}: ((a*inv(a))*e) -> (e*e).",
-        "Q.E.D.: All 2 postulate/lemma rewrites reach (a*inv(a)) = (e*e)."
+        "Apply lemma:(a*inv(a)) = (e*e) with {'a': 'a'}: (a*inv(a)) -> (e*e).",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach (a*inv(a)) = (e*e)."
       ],
       "mode": "theory_rewrite",
       "verified": true,
@@ -98,36 +97,19 @@
         "right_inverse"
       ],
       "proof_kind": "equational_rewrite",
-      "depth": 2,
+      "depth": 1,
       "rewrite_path": [
         {
           "before": "(a*inv(a))",
-          "after": "((a*inv(a))*e)",
-          "rule": "right_identity",
-          "substitution": {
-            "a": "(a*inv(a))"
-          },
-          "position": [],
-          "reverse": true,
-          "source": "postulate"
-        },
-        {
-          "before": "((a*inv(a))*e)",
           "after": "(e*e)",
-          "rule": "right_inverse",
+          "rule": "lemma:(a*inv(a)) = (e*e)",
           "substitution": {
             "a": "a"
           },
-          "position": [
-            0
-          ],
+          "position": [],
           "reverse": false,
-          "source": "postulate"
+          "source": "lemma"
         }
-      ],
-      "symbols": [
-        "a",
-        "e"
       ]
     },
     {
@@ -181,9 +163,8 @@
       "statement": "(a*(inv(a)*e)) = (e*e)",
       "steps": [
         "(a*(inv(a)*e)) = (e*e)",
-        "Apply associativity with {'a': 'a', 'b': 'inv(a)', 'c': 'e'}: (a*(inv(a)*e)) -> ((a*inv(a))*e).",
-        "Apply right_inverse with {'a': 'a'}: ((a*inv(a))*e) -> (e*e).",
-        "Q.E.D.: All 2 postulate/lemma rewrites reach (a*(inv(a)*e)) = (e*e)."
+        "Apply lemma:(a*(inv(a)*e)) = (e*e) with {'a': 'a'}: (a*(inv(a)*e)) -> (e*e).",
+        "Q.E.D.: All 1 postulate/lemma rewrites reach (a*(inv(a)*e)) = (e*e)."
       ],
       "mode": "theory_rewrite",
       "verified": true,
@@ -194,38 +175,19 @@
         "right_inverse"
       ],
       "proof_kind": "equational_rewrite",
-      "depth": 2,
+      "depth": 1,
       "rewrite_path": [
         {
           "before": "(a*(inv(a)*e))",
-          "after": "((a*inv(a))*e)",
-          "rule": "associativity",
-          "substitution": {
-            "a": "a",
-            "b": "inv(a)",
-            "c": "e"
-          },
-          "position": [],
-          "reverse": true,
-          "source": "postulate"
-        },
-        {
-          "before": "((a*inv(a))*e)",
           "after": "(e*e)",
-          "rule": "right_inverse",
+          "rule": "lemma:(a*(inv(a)*e)) = (e*e)",
           "substitution": {
             "a": "a"
           },
-          "position": [
-            0
-          ],
+          "position": [],
           "reverse": false,
-          "source": "postulate"
+          "source": "lemma"
         }
-      ],
-      "symbols": [
-        "a",
-        "e"
       ]
     },
     {

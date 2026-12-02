@@ -248,3 +248,20 @@
 - **Research frontier neuron:** `k000236`
 - **3D exports:** `brain_state.obj`, `theory_ladder.obj`
 
+## Research session — 2026-12-02T08:00:10.705639+00:00
+
+- **Selected domain:** `group_theory`
+- **Domain score:** 0.458; verified domain lemmas: 7
+- **Curiosity questions inspected:** 8
+- **New concepts:** none
+- **Theorems proven this session:** 2
+  - `(a*(inv(a)*e)) = (e*e)` (depth 1)
+  - `(a*inv(a)) = (e*e)` (depth 1)
+- **Curiosity-derived proof attempts:** 2
+  - `(a*(inv(a)*e)) = (e*e)`: PROVEN; Verified 1 equational rewrite steps from group_theory premises.
+  - `(a*inv(a)) = (e*e)`: PROVEN; Verified 1 equational rewrite steps from group_theory premises.
+- **Finite countermodels found:** 0
+- **Brain growth:** 5 neurons, 6 synapses; 3068 spikes consolidated (totals: 370 neurons, 14009 synapses).
+- **Research frontier neuron:** `k000241`
+- **3D exports:** `brain_state.obj`, `theory_ladder.obj`
+
