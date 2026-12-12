@@ -839,3 +839,20 @@
 - **Research frontier neuron:** `k000279`
 - **3D exports:** `brain_state.obj`, `theory_ladder.obj`
 
+## Research session — 2026-12-12T01:01:55.530241+00:00
+
+- **Selected domain:** `twisted_magma`
+- **Domain score:** 1.000; verified domain lemmas: 0
+- **Curiosity questions inspected:** 8
+- **New concepts:** none
+- **Theorems proven this session:** 0
+- **Curiosity-derived proof attempts:** 2
+  - `x * y = y * x`: not proven; No rewrite proof found. A size-3 twisted magma satisfies the postulate and falsifies the goal.
+  - `x * x = x`: not proven; No rewrite proof found. A size-2 twisted magma satisfies the postulate and falsifies the goal.
+- **Finite countermodels found:** 2
+  - `x * y = y * x` at order 3; assignment `{'x': 0, 'y': 1}`; table `[[2, 2, 2], [0, 2, 0], [2, 2, 2]]`
+  - `x * x = x` at order 2; assignment `{'x': 0}`; table `[[1, 1], [1, 1]]`
+- **Brain growth:** 1 neurons, 2 synapses; 3068 spikes consolidated (totals: 409 neurons, 13963 synapses).
+- **Research frontier neuron:** `k000280`
+- **3D exports:** `brain_state.obj`, `theory_ladder.obj`
+
